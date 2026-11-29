@@ -360,8 +360,14 @@ async def update_repair(repair_id: str, repair: RepairUpdate, current_user: dict
     tecnico_elegido = update_data.pop("tecnico_id", None)
 
     nuevo_estado = update_data.get("estado")
+    quitar = {}
     if nuevo_estado and nuevo_estado != repair_doc.get("estado"):
         validar_cambio_estado(repair_doc.get("estado", "en_diagnostico"), nuevo_estado)
+        vuelve = FLUJO_ESTADOS.index(nuevo_estado) < FLUJO_ESTADOS.index(repair_doc.get("estado", "en_diagnostico"))
+        # Si vuelve al taller ya no está lista: los reportes usan fecha_lista
+        # para darla por terminada
+        if vuelve and nuevo_estado != "lista":
+            quitar["fecha_lista"] = ""
 
         # Al empezar la reparación se registra qué técnico la hace
         if nuevo_estado == "en_reparacion":
@@ -370,7 +376,9 @@ async def update_repair(repair_id: str, repair: RepairUpdate, current_user: dict
             tecnico = await persona(db, tecnico_elegido, ROLES_TECNICO, "técnico")
             update_data["tecnico_id"] = tecnico["id"]
             update_data["tecnico_nombre"] = tecnico["nombre"]
-            update_data["fecha_inicio_reparacion"] = datetime.utcnow()
+            # Si vuelve desde «Lista», la reparación empezó antes: se conserva la fecha
+            if not (vuelve and repair_doc.get("fecha_inicio_reparacion")):
+                update_data["fecha_inicio_reparacion"] = datetime.utcnow()
         if nuevo_estado == "lista":
             update_data["fecha_lista"] = datetime.utcnow()
 
@@ -395,7 +403,8 @@ async def update_repair(repair_id: str, repair: RepairUpdate, current_user: dict
     elif "estado" in update_data:
         del update_data["estado"]
 
-    await db.reparaciones.update_one({"_id": ObjectId(repair_id)}, {"$set": update_data})
+    await db.reparaciones.update_one(
+        {"_id": ObjectId(repair_id)}, {"$set": update_data, **({"$unset": quitar} if quitar else {})})
     updated = await db.reparaciones.find_one({"_id": ObjectId(repair_id)})
 
     await registrar_auditoria(

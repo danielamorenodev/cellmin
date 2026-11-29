@@ -195,3 +195,23 @@ def test_rentabilidad_usa_el_costo_del_momento_de_la_venta(client, admin, cajero
     client.put(f"/api/products/{p['id']}", headers=admin["headers"], json={"precio_costo": 9000})
     r = client.get("/api/reports/rentabilidad?periodo=dia", headers=admin["headers"]).json()
     assert r["total_costo"] == 5000 and r["ganancia"] == 5000
+
+
+def test_volver_de_lista_a_reparacion_ya_no_cuenta_como_terminada(client, admin, tecnico, db):
+    o = _orden(client, admin).json()
+    url = f"/api/repairs/{o['id']}"
+    h = tecnico["headers"]
+    assert client.put(url, headers=h, json={"estado": "en_reparacion"}).status_code == 200
+    inicio = client.portal.call(db.reparaciones.find_one, {"_id": ObjectId(o["id"])})["fecha_inicio_reparacion"]
+    assert client.put(url, headers=h, json={"estado": "lista"}).status_code == 200
+    assert client.portal.call(db.reparaciones.find_one, {"_id": ObjectId(o["id"])}).get("fecha_lista")
+    assert client.put(url, headers=h, json={"estado": "en_reparacion", "tecnico_id": tecnico["id"]}).status_code == 200
+    doc = client.portal.call(db.reparaciones.find_one, {"_id": ObjectId(o["id"])})
+    assert "fecha_lista" not in doc                     # ya no está terminada
+    assert doc["fecha_inicio_reparacion"] == inicio      # empezó cuando empezó
+    # En el reporte sigue contando días hasta hoy (no se cierra en fecha_lista)
+    from app.routers.reports import fila_reparacion
+    assert fila_reparacion(doc, {})["dias_en_taller"] is not None
+    # Si vuelve a quedar lista, se anota la nueva fecha
+    assert client.put(url, headers=h, json={"estado": "lista"}).status_code == 200
+    assert client.portal.call(db.reparaciones.find_one, {"_id": ObjectId(o["id"])}).get("fecha_lista")
