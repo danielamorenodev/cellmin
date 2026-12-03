@@ -224,6 +224,7 @@ function SelectorTipos({ tiposDisponibles, tiposSeleccionados, onToggle, onCrear
   const [pagina, setPagina] = useState(1);
   // Alta rápida: nombre (lo buscado) y precio
   const [creando, setCreando] = useState(false);
+  const [nombreCrear, setNombreCrear] = useState("");
   const [precioNuevo, setPrecioNuevo] = useState("");
   const [guardando, setGuardando] = useState(false);
   const POR_PAGINA = 6;
@@ -237,19 +238,39 @@ function SelectorTipos({ tiposDisponibles, tiposSeleccionados, onToggle, onCrear
         .includes(busqueda.toLowerCase()),
   );
   const nombreNuevo = busqueda.trim();
-  const existeIgual = tiposDisponibles.some(
-    (t) => t.nombre.trim().toLowerCase() === nombreNuevo.toLowerCase(),
-  );
+  const existe = (nombre) =>
+    tiposDisponibles.some((t) => t.nombre.trim().toLowerCase() === nombre.trim().toLowerCase());
+  const existeIgual = existe(nombreNuevo);
   const puedeCrear = !!onCrear && nombreNuevo.length > 0 && !existeIgual;
+  const abrirCreacion = (nombre = nombreNuevo) => {
+    setNombreCrear(nombre);
+    setCreando(true);
+  };
 
   const confirmarCreacion = async () => {
+    const nombre = nombreCrear.trim();
+    if (!nombre) {
+      toast.error("Escribí el nombre del tipo de reparación");
+      return;
+    }
+    if (existe(nombre)) {
+      const inactivo = tiposDisponibles.find(
+        (t) => t.nombre.trim().toLowerCase() === nombre.toLowerCase() && t.activo === false,
+      );
+      toast.error(
+        inactivo
+          ? `El tipo «${inactivo.nombre}» existe pero está desactivado: activalo en Reparaciones → Tipos de reparación`
+          : `Ya existe un tipo «${nombre}»: buscalo y elegilo de la lista`,
+      );
+      return;
+    }
     const precio = parseFloat(String(precioNuevo).replace(",", "."));
     if (!(precio >= 0) || precioNuevo === "") {
       toast.error("Ingresá el precio de la reparación");
       return;
     }
     setGuardando(true);
-    const tipo = await onCrear(nombreNuevo, precio);
+    const tipo = await onCrear(nombre, precio);
     setGuardando(false);
     if (tipo) {
       onToggle(tipo);
@@ -267,6 +288,17 @@ function SelectorTipos({ tiposDisponibles, tiposSeleccionados, onToggle, onCrear
 
   return (
     <div className="space-y-3">
+      {onCrear && !creando && (
+        <div className="flex justify-end -mt-1">
+          <button
+            type="button"
+            onClick={() => abrirCreacion()}
+            className="text-xs font-medium text-blue-600 hover:text-blue-800"
+          >
+            + Nuevo tipo de reparación
+          </button>
+        </div>
+      )}
       <div className="relative">
         <Search
           size={16}
@@ -276,6 +308,12 @@ function SelectorTipos({ tiposDisponibles, tiposSeleccionados, onToggle, onCrear
           type="text"
           placeholder={onCrear ? "Buscar o crear tipo de reparación..." : "Buscar tipo de reparación..."}
           value={busqueda}
+          // Enter en el buscador no envía la orden: si no existe, abre el alta
+          onKeyDown={(e) => {
+            if (e.key !== "Enter") return;
+            e.preventDefault();
+            if (puedeCrear && tiposFiltrados.length === 0) abrirCreacion();
+          }}
           onChange={(e) => {
             setBusqueda(e.target.value);
             setPagina(1);
@@ -283,18 +321,27 @@ function SelectorTipos({ tiposDisponibles, tiposSeleccionados, onToggle, onCrear
           className="w-full pl-9 pr-4 py-2 border border-gray-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
         />
       </div>
-      {puedeCrear &&
+      {onCrear &&
         (creando ? (
           <div className="p-3 rounded-xl border border-blue-300 bg-blue-50 space-y-2">
-            <p className="text-sm text-blue-800">
-              Nuevo tipo: <span className="font-semibold">{nombreNuevo}</span>
-            </p>
+            <p className="text-sm font-medium text-blue-800">Nuevo tipo de reparación</p>
+            <input
+              type="text"
+              autoFocus={!nombreCrear}
+              placeholder="Nombre (ej.: Cambio de pantalla)"
+              aria-label="Nombre del tipo de reparación"
+              value={nombreCrear}
+              onChange={(e) => setNombreCrear(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && e.preventDefault()}
+              className="w-full px-3 py-2 border border-gray-300 rounded-xl text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+            />
             <div className="flex gap-2">
               <input
                 type="number"
                 min="0"
                 step="0.01"
-                autoFocus
+                autoFocus={!!nombreCrear}
+                aria-label="Precio del tipo de reparación"
                 placeholder="Precio en $"
                 value={precioNuevo}
                 onChange={(e) => setPrecioNuevo(e.target.value)}
@@ -324,21 +371,23 @@ function SelectorTipos({ tiposDisponibles, tiposSeleccionados, onToggle, onCrear
             </div>
           </div>
         ) : (
-          <button
-            type="button"
-            onClick={() => setCreando(true)}
-            className="w-full flex items-center gap-2 p-3 rounded-xl border border-dashed border-blue-300 text-sm text-blue-700 hover:bg-blue-50 text-left"
-          >
-            <PlusCircle size={16} />
-            Crear tipo de reparación «{nombreNuevo}»
-          </button>
+          puedeCrear && (
+            <button
+              type="button"
+              onClick={() => abrirCreacion()}
+              className="w-full flex items-center gap-2 p-3 rounded-xl border border-dashed border-blue-300 text-sm text-blue-700 hover:bg-blue-50 text-left"
+            >
+              <PlusCircle size={16} />
+              Crear tipo de reparación «{nombreNuevo}»
+            </button>
+          )
         ))}
       <div className="space-y-1">
         {tiposFiltrados.length === 0 ? (
           <p className="text-sm text-gray-500 text-center py-4">
             {!busqueda.trim()
               ? onCrear
-                ? "Todavía no hay tipos de reparación cargados. Escribí el problema en el buscador para crear el primero."
+                ? "Todavía no hay tipos de reparación cargados. Creá el primero con «+ Nuevo tipo de reparación»."
                 : "No hay tipos de reparación cargados."
               : onCrear
                 ? "No hay tipos con ese nombre. Usá el botón de arriba para crearlo."

@@ -51,6 +51,7 @@ async def get_stock_productos(current_user: dict = Depends(get_current_user)):
         result.append({
             "id": str(p["_id"]),
             "nombre": p["nombre"],
+            "codigo_barras": p.get("codigo_barras"),  # para buscar escaneando
             "categoria_id": p.get("categoria_id"),
             "tiene_variantes": tiene,
             "variantes": variantes,

@@ -42,7 +42,7 @@ import {
   minimoEn,
   bajoMinimo,
   esCategoriaCelulares,
-  idsFiltro, mensajeError } from "../utils/helpers";
+  idsFiltro, mensajeError, buscarEnProducto } from "../utils/helpers";
 import FiltroCategorias from "../components/ui/FiltroCategorias";
 import { exportarListaPrecios } from "../utils/exportExcel";
 import Paginacion from "../components/ui/Paginacion";
@@ -1001,11 +1001,14 @@ function MinimosSucursal({ item }) {
   );
 }
 
-function FilaProducto({ producto, categorias, onEdit, onDelete, puedeEditar }) {
-  const [expandido, setExpandido] = useState(false);
+function FilaProducto({ producto, categorias, onEdit, onDelete, puedeEditar, variantesResaltadas = [] }) {
+  // Si la búsqueda encontró una variante (por nombre o código), la fila se abre
+  // sola; el usuario la puede cerrar igual
+  const [abiertoManual, setAbiertoManual] = useState(null);
+  const expandido = abiertoManual ?? variantesResaltadas.length > 0;
   const getNombreCategoria = (id) =>
     categorias.find((c) => c.id === id)?.nombre || "-";
-  const toggle = () => setExpandido(!expandido);
+  const toggle = () => setAbiertoManual(!expandido);
 
   return (
     <>
@@ -1125,7 +1128,12 @@ function FilaProducto({ producto, categorias, onEdit, onDelete, puedeEditar }) {
                   </tr>
                 </thead>
                 {(producto.tiene_variantes ? producto.variantes : [producto]).map((item, i) => (
-                  <tbody key={i} className="bg-white border-t border-gray-200 first-of-type:border-t-0">
+                  <tbody
+                    key={i}
+                    className={`border-t border-gray-200 first-of-type:border-t-0 ${
+                      producto.tiene_variantes && variantesResaltadas.includes(item.nombre) ? "bg-yellow-50" : "bg-white"
+                    }`}
+                  >
                     {SUCURSALES.map((suc, j) => (
                       <tr key={suc.value} className={j > 0 ? "border-t border-gray-100" : ""}>
                         {j === 0 && (
@@ -1152,7 +1160,7 @@ function FilaProducto({ producto, categorias, onEdit, onDelete, puedeEditar }) {
                             </td>
                           </>
                         )}
-                        <td className="px-4 py-2 text-gray-700 whitespace-nowrap border-l border-gray-100">
+                        <td className="celda-sub px-4 py-2 text-gray-700 whitespace-nowrap border-l border-gray-100">
                           {suc.label}
                         </td>
                         <td className="col-num px-4 py-2">
@@ -1586,12 +1594,15 @@ export default function Productos() {
   const categoriasFiltro = filtros.categoria_id
     ? new Set(idsFiltro(filtros.categoria_id))
     : null;
+  // Búsqueda por nombre o código de barras (del producto o de una variante):
+  // si coincide una variante, esa fila se abre y la variante queda marcada
+  const coincidencias = new Map();
   const filtered = productos.filter((p) => {
-    if (
-      filtros.nombre &&
-      !p.nombre.toLowerCase().includes(filtros.nombre.toLowerCase())
-    )
-      return false;
+    if (filtros.nombre) {
+      const variantes = buscarEnProducto(p, filtros.nombre);
+      if (variantes === null) return false;
+      coincidencias.set(p.id, variantes);
+    }
     if (categoriasFiltro && !categoriasFiltro.has(p.categoria_id))
       return false;
     const precio = getPrecioVenta(p);
@@ -1721,7 +1732,7 @@ export default function Productos() {
                 />
                 <input
                   type="text"
-                  placeholder="Buscar por nombre..."
+                  placeholder="Buscar por nombre o código de barras (se puede escanear)..."
                   value={filtros.nombre}
                   onChange={(e) =>
                     setFiltros({ ...filtros, nombre: e.target.value })
@@ -1827,14 +1838,14 @@ export default function Productos() {
             {filtrosActivos && (
               <div className="bg-blue-50 border border-blue-100 rounded-xl px-4 py-3 flex items-center justify-between">
                 <span className="text-sm text-blue-700">
-                  {filtered.length} productos encontrados
+                  {filtered.length === 1 ? "1 producto encontrado" : `${filtered.length} productos encontrados`}
                 </span>
                 <button
                   onClick={handleExportar}
                   className="flex items-center gap-1 text-sm text-blue-700 font-medium hover:text-blue-900"
                 >
-                  <Download size={14} /> Exportar estos {filtered.length}{" "}
-                  productos
+                  <Download size={14} />{" "}
+                  {filtered.length === 1 ? "Exportar este producto" : `Exportar estos ${filtered.length} productos`}
                 </button>
               </div>
             )}
@@ -1869,6 +1880,7 @@ export default function Productos() {
                       <FilaProducto
                         key={producto.id}
                         producto={producto}
+                        variantesResaltadas={coincidencias.get(producto.id) || []}
                         categorias={categorias}
                         onEdit={(p) => {
                           setSelectedProducto(p);

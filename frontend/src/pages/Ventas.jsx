@@ -2208,7 +2208,7 @@ export default function Ventas() {
       {filtrosActivos && (
         <div className="bg-blue-50 border border-blue-100 rounded-xl px-4 py-3 flex items-center justify-between">
           <span className="text-sm text-blue-700">
-            {filtered.length} ventas encontradas
+            {filtered.length === 1 ? "1 venta encontrada" : `${filtered.length} ventas encontradas`}
           </span>
           <span className="text-sm font-bold text-blue-800">
             Total: {formatCurrency(totalFiltrado)}

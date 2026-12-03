@@ -164,7 +164,7 @@ export const GUIAS = [
     "ruta": "/productos",
     "bloques": [
       {
-        "texto": "En **Productos y stock** cada producto muestra su **stock total**; al tocar el número se abre el detalle: una fila por sucursal con su stock y su stock mínimo (y, si tiene variantes, lo mismo para cada una). La columna **Estado** marca “Bajo en S1” o “Bajo en S2” cuando el stock llegó al mínimo, y arriba aparece un aviso con el enlace **Ver solo esos**. Si un producto tiene mínimo 0, no genera alertas. Cajeros y vendedores ven esta pantalla solo para consultar. Al entrar, la lista muestra **primero el último producto modificado** (columna **Modificado**): cuenta editarlo, cambiarle el precio y cargarle stock con un ingreso, un ajuste o un remito; las ventas no lo mueven. Tocando el encabezado de cualquier columna se ordena por esa."
+        "texto": "En **Productos y stock** cada producto muestra su **stock total**; al tocar el número se abre el detalle: una fila por sucursal con su stock y su stock mínimo (y, si tiene variantes, lo mismo para cada una). La columna **Estado** marca “Bajo en S1” o “Bajo en S2” cuando el stock llegó al mínimo, y arriba aparece un aviso con el enlace **Ver solo esos**. Si un producto tiene mínimo 0, no genera alertas. Cajeros y vendedores ven esta pantalla solo para consultar. El buscador encuentra por **nombre o código de barras**: se puede escanear con el lector, y si el código es de una variante, el producto se abre con esa variante marcada en amarillo (en **Movimientos** también se busca por código). Al entrar, la lista muestra **primero el último producto modificado** (columna **Modificado**): cuenta editarlo, cambiarle el precio y cargarle stock con un ingreso, un ajuste o un remito; las ventas no lo mueven. Tocando el encabezado de cualquier columna se ordena por esa."
       }
     ]
   },
@@ -421,7 +421,7 @@ export const GUIAS = [
           "Buscá al cliente o crealo sin salir de la pantalla con **+ Nuevo cliente**.",
           "Buscá la marca y el modelo en sus barras. Si no están, aparece **Crear «…»** para agregarlos en el momento (el modelo se habilita después de elegir la marca). Cargá el IMEI (15 números; se ve marcando *#06#; si no se puede ver, dejalo vacío) y la falla que cuenta el cliente.",
           "Si el equipo tiene bloqueo, indicá el tipo (patrón, PIN o contraseña). Si es un patrón, dibujalo en la cuadrícula.",
-          "Si sabés qué reparación necesita, elegí uno o más tipos: el presupuesto se calcula solo. Si el tipo no existe, escribilo en el buscador y presioná **Crear tipo de reparación «…»**: cargá el precio y presioná **Crear y elegir** (queda guardado para las próximas órdenes). Si no sabés todavía qué tiene, dejalo vacío y la orden queda “En diagnóstico”.",
+          "Si sabés qué reparación necesita, elegí uno o más tipos: el presupuesto se calcula solo. Si el tipo no existe, tocá **+ Nuevo tipo de reparación** (o escribilo en el buscador y presioná **Crear tipo de reparación «…»**): cargá el nombre y el precio y presioná **Crear y elegir** (queda guardado para las próximas órdenes). Si no sabés todavía qué tiene, dejalo vacío y la orden queda “En diagnóstico”.",
           "Revisá los días de garantía (90 por defecto). Si el cliente deja seña, marcá **Cobrar seña ahora** e ingresá el monto.",
           "Si querés mandarle la orden al cliente, marcá **Enviar la orden por WhatsApp al cliente** (y, si está configurado, **Enviar la orden por email**).",
           "Guardá. Se imprime la orden: con WhatsApp, la copia del cliente va por mensaje y **siempre se imprime la copia del técnico**. Se abre WhatsApp con el número del cliente y el mensaje listo: solo falta tocar enviar."
@@ -741,7 +741,7 @@ export const PROBLEMAS = [
   ],
   [
     "No encuentro el tipo de reparación en la orden.",
-    "Escribilo en el buscador de tipos y presioná **Crear tipo de reparación «…»**, cargá el precio y presioná **Crear y elegir**."
+    "Tocá **+ Nuevo tipo de reparación** arriba del buscador de tipos (o escribilo y presioná **Crear tipo de reparación «…»**), cargá el nombre y el precio y presioná **Crear y elegir**. Si dice que ya existe pero no aparece, está desactivado: activalo en Reparaciones → Tipos de reparación."
   ],
   [
     "Toqué cancelar (o desactivar) sin querer.",

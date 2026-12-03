@@ -318,3 +318,27 @@ export const fechaLocal = (texto, finDelDia = false) => {
   const [a, m, d] = String(texto).split("-").map(Number);
   return finDelDia ? new Date(a, m - 1, d, 23, 59, 59, 999) : new Date(a, m - 1, d);
 };
+
+// Búsqueda de productos por nombre, código de barras (también el de cada
+// variante) o nombre de variante. Devuelve null si no coincide, o la lista de
+// variantes que coinciden (vacía si coincide el producto en sí).
+const sinAcentos = (t) =>
+  String(t ?? "")
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .trim();
+export function buscarEnProducto(producto, texto) {
+  const q = sinAcentos(texto);
+  if (!q) return [];
+  const codigo = q.replace(/[\s-]/g, "");
+  const esCodigo = /^\d{3,}$/.test(codigo);
+  const coincideCodigo = (c) => esCodigo && String(c || "").replace(/[\s-]/g, "").includes(codigo);
+  const variantes = (producto.variantes || [])
+    .filter((v) => coincideCodigo(v.codigo_barras) || sinAcentos(v.nombre).includes(q))
+    .map((v) => v.nombre);
+  if (variantes.length) return variantes;
+  if (sinAcentos(producto.nombre).includes(q) || coincideCodigo(producto.codigo_barras) || sinAcentos(producto.sku).includes(q))
+    return [];
+  return null;
+}

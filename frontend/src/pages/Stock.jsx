@@ -17,7 +17,7 @@ import {
   formatDateTime,
   nombreSucursal,
   MOTIVOS_STOCK,
-  stockEn, mensajeError, fechaLocal } from "../utils/helpers";
+  stockEn, mensajeError, fechaLocal, buscarEnProducto } from "../utils/helpers";
 import { useSucursales } from "../hooks/useSucursales";
 import Paginacion from "../components/ui/Paginacion";
 import ThOrdenable from "../components/ui/ThOrdenable";
@@ -324,16 +324,15 @@ export default function Stock() {
 
   const movimientosFiltrados = movimientos.filter((m) => {
     const producto = productos.find((p) => p.id === m.producto_id);
-    if (
-      filtrosMovimientos.busqueda &&
-      !producto?.nombre
-        .toLowerCase()
-        .includes(filtrosMovimientos.busqueda.toLowerCase()) &&
-      !m.variante_nombre
-        ?.toLowerCase()
-        .includes(filtrosMovimientos.busqueda.toLowerCase())
-    )
-      return false;
+    // Por nombre del producto o de la variante, o por código de barras
+    // (del producto o de la variante del movimiento)
+    if (filtrosMovimientos.busqueda) {
+      const variantes = producto ? buscarEnProducto(producto, filtrosMovimientos.busqueda) : null;
+      const coincide =
+        variantes !== null &&
+        (variantes.length === 0 || !m.variante_nombre || variantes.includes(m.variante_nombre));
+      if (!coincide) return false;
+    }
     if (
       filtrosMovimientos.sucursal &&
       (m.sucursal || "sucursal_1") !== filtrosMovimientos.sucursal
@@ -396,7 +395,7 @@ export default function Stock() {
               />
               <input
                 type="text"
-                placeholder="Buscar por producto..."
+                placeholder="Buscar por producto o código de barras..."
                 value={filtrosMovimientos.busqueda}
                 onChange={(e) =>
                   setFiltrosMovimientos({
