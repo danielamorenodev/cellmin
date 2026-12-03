@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from "react";
-import { Search, X, User } from "lucide-react";
+import { Search, X, User, UserPlus } from "lucide-react";
 
 // Selector de cliente con búsqueda. value = id del cliente ("" = consumidor final)
 export default function SelectorCliente({
@@ -7,6 +7,7 @@ export default function SelectorCliente({
   value,
   onChange,
   textoVacio = "Consumidor final",
+  onNuevo, // si viene: ofrece crear un cliente nuevo (recibe lo buscado)
 }) {
   const [abierto, setAbierto] = useState(false);
   const [busqueda, setBusqueda] = useState("");
@@ -83,11 +84,12 @@ export default function SelectorCliente({
           >
             {textoVacio}
           </button>
-          {coincidencias.length === 0 ? (
+          {coincidencias.length === 0 && (
             <p className="px-3 py-3 text-sm text-gray-500 text-center">
               No se encontraron clientes
             </p>
-          ) : (
+          )}
+          {coincidencias.length > 0 && (
             coincidencias.map((c) => (
               <button
                 key={c.id}
@@ -105,6 +107,21 @@ export default function SelectorCliente({
                 )}
               </button>
             ))
+          )}
+          {onNuevo && (
+            <button
+              type="button"
+              onClick={() => {
+                const texto = busqueda.trim();
+                setBusqueda("");
+                setAbierto(false);
+                onNuevo(texto);
+              }}
+              className="w-full text-left px-3 py-2 text-sm text-blue-600 font-medium hover:bg-blue-50 border-t border-gray-100 flex items-center gap-2"
+            >
+              <UserPlus size={14} />
+              {busqueda.trim() ? `Crear cliente «${busqueda.trim()}»` : "Crear cliente nuevo"}
+            </button>
           )}
         </div>
       )}

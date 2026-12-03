@@ -1,8 +1,17 @@
-import { useMemo, useState } from "react";
-import { X, Undo2, Printer, MessageCircle, CheckCircle } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { X, Undo2, Printer, MessageCircle, CheckCircle, Plus, Trash2 } from "lucide-react";
 import toast from "react-hot-toast";
-import { formatCurrency, formatDateTime, mensajeError, nombreSucursal } from "../../utils/helpers";
-import { METODOS_DEVOLUCION, nombreMetodo, devueltasPorItem } from "../../utils/devoluciones";
+import { formatCurrency, formatDateTime, formatUSD, mensajeError, nombreSucursal } from "../../utils/helpers";
+import {
+  METODOS_DEVOLUCION,
+  nombreMetodo,
+  devueltasPorItem,
+  repartoSugerido,
+  cotizacionDeVenta,
+  textoPagos,
+  textoDevolucion,
+} from "../../utils/devoluciones";
+import { cotizacionService } from "../../services/cotizacion.service";
 import { confirmar } from "../../utils/confirmar";
 import { ventasService } from "../../services/ventas.service";
 import InputNumero from "./InputNumero";
@@ -14,11 +23,10 @@ const precioPagado = (venta, item) => {
   return item.cantidad ? (item.subtotal / item.cantidad) * factor : 0;
 };
 
-const metodoInicial = (venta) => {
-  const pagos = venta.pagos || [];
-  const unico = pagos.length === 1 ? pagos[0].metodo : String(venta.metodo_pago || "").split(" ")[0];
-  return METODOS_DEVOLUCION.some((m) => m.value === unico) ? unico : "efectivo";
-};
+const redondear = (n) => Math.round((n + 1e-9) * 100) / 100;
+
+// Filas editables a partir de un reparto: en dólares se edita la cantidad de dólares
+const aFilas = (pagos) => pagos.map((p) => ({ metodo: p.metodo, valor: p.metodo === "usd" ? p.usd : p.monto }));
 
 export default function DevolucionModal({ venta, cliente, onClose, onHecha }) {
   const devueltas = useMemo(() => devueltasPorItem(venta), [venta]);
@@ -31,7 +39,9 @@ export default function DevolucionModal({ venta, cliente, onClose, onHecha }) {
     (venta.items || []).map(() => ({ cantidad: 0, vuelveStock: true, imeis: [] })),
   );
   const [montoManual, setMontoManual] = useState(null);
-  const [metodo, setMetodo] = useState(() => metodoInicial(venta));
+  // Medios: null = los mismos con que pagó (en proporción); si no, los elegidos a mano
+  const [medios, setMedios] = useState(null);
+  const [cotizacionHoy, setCotizacionHoy] = useState(null);
   const [motivo, setMotivo] = useState("");
   const [enviando, setEnviando] = useState(false);
 
@@ -43,11 +53,66 @@ export default function DevolucionModal({ venta, cliente, onClose, onHecha }) {
   const monto = montoManual != null ? Math.min(montoManual, maximo) : maximo;
   const elegidas = filas.reduce((s, f) => s + f.cantidad, 0);
 
+  // Dólares: a la cotización de la venta (si no se cobró en dólares, a la de hoy)
+  const cotVenta = cotizacionDeVenta(venta);
+  useEffect(() => {
+    if (cotVenta) return;
+    cotizacionService
+      .get()
+      .then((c) => setCotizacionHoy(c?.disponible ? c.venta : null))
+      .catch(() => {});
+  }, [cotVenta]);
+  const cotizacion = cotVenta || cotizacionHoy;
+
+  const sugerido = useMemo(() => repartoSugerido(venta, monto), [venta, monto]);
+  // Lo que se va a devolver por cada medio, en pesos (y en dólares)
+  const pagos =
+    medios == null
+      ? sugerido
+      : medios
+          .filter((m) => m.valor > 0)
+          .map((m) =>
+            m.metodo === "usd"
+              ? { metodo: "usd", usd: m.valor, monto: cotizacion ? redondear(m.valor * cotizacion) : 0 }
+              : { metodo: m.metodo, monto: m.valor },
+          );
+  const repartido = redondear(pagos.reduce((s, p) => s + p.monto, 0));
+  const hayUsd = pagos.some((p) => p.metodo === "usd");
+  const tolerancia = 0.01 + (hayUsd && cotizacion ? cotizacion * 0.005 : 0);
+  const diferencia = redondear(monto - repartido);
+  const cuadra = Math.abs(diferencia) <= tolerancia;
+  const metodosRepetidos = medios != null && new Set(medios.map((m) => m.metodo)).size !== medios.length;
+
+  // Al cambiar el medio se conserva el importe (pasado a dólares o a pesos)
+  const cambioDeMedio = (m, metodo) => {
+    const pesos = m.metodo === "usd" ? (cotizacion ? m.valor * cotizacion : 0) : m.valor;
+    return { metodo, valor: metodo === "usd" ? (cotizacion ? redondear(pesos / cotizacion) : 0) : redondear(pesos) };
+  };
+  const cambiarMedio = (i, cambios) => setMedios((ms) => ms.map((m, j) => (j === i ? { ...m, ...cambios } : m)));
+  const agregarMedio = () => {
+    const usados = new Set(medios.map((m) => m.metodo));
+    const libre = METODOS_DEVOLUCION.find((m) => !usados.has(m.value))?.value;
+    if (!libre) return;
+    // El nuevo medio arranca con lo que falta repartir
+    const falta = Math.max(0, diferencia);
+    const valor = libre === "usd" ? (cotizacion ? redondear(falta / cotizacion) : 0) : falta;
+    setMedios([...medios, { metodo: libre, valor }]);
+  };
+
   const registrar = async (e) => {
     e.preventDefault();
     if (!elegidas) return toast.error("Elegí qué productos se devuelven");
     if (!(monto >= 0) || monto > maximo + 0.01)
       return toast.error(`El monto a devolver tiene que estar entre $0 y ${formatCurrency(maximo)} (lo que pagó por esas unidades)`);
+    if (!motivo.trim()) return toast.error("Escribí el motivo de la devolución");
+    if (metodosRepetidos) return toast.error("Hay un medio cargado dos veces");
+    if (hayUsd && !cotizacion) return toast.error("Para devolver en dólares tiene que estar cargado el valor del dólar");
+    if (monto > 0 && !cuadra)
+      return toast.error(
+        diferencia > 0
+          ? `Lo repartido entre los medios no da el monto a devolver: faltan ${formatCurrency(diferencia)}`
+          : `Lo repartido entre los medios no da el monto a devolver: sobran ${formatCurrency(-diferencia)}`,
+      );
     const detalle = filas
       .map((f, i) =>
         f.cantidad
@@ -58,7 +123,7 @@ export default function DevolucionModal({ venta, cliente, onClose, onHecha }) {
       .join(", ");
     const ok = await confirmar({
       titulo: "Registrar devolución",
-      mensaje: `¿Estás seguro de que querés devolver ${formatCurrency(monto)} en ${nombreMetodo(metodo).toLowerCase()}?`,
+      mensaje: `¿Estás seguro de que querés devolver ${formatCurrency(monto)}${pagos.length ? ` (${textoPagos(pagos)})` : ""}?`,
       detalle: `${detalle}. Sale de la caja abierta de ${nombreSucursal(venta.sucursal)}.`,
       textoConfirmar: "Sí, registrar la devolución",
     });
@@ -69,9 +134,10 @@ export default function DevolucionModal({ venta, cliente, onClose, onHecha }) {
         items: filas
           .map((f, i) => ({ indice: i, cantidad: f.cantidad, vuelve_stock: f.vuelveStock, imeis: f.imeis }))
           .filter((x) => x.cantidad > 0),
-        metodo,
+        // En dólares se manda la cantidad de dólares
+        pagos: monto > 0 ? pagos.map((p) => ({ metodo: p.metodo, monto: p.metodo === "usd" ? p.usd : p.monto })) : [],
         monto,
-        motivo: motivo.trim() || null,
+        motivo: motivo.trim(),
       });
       toast.success(`Devolución ${res.numero} registrada`);
       onHecha(res.devolucion);
@@ -173,7 +239,7 @@ export default function DevolucionModal({ venta, cliente, onClose, onHecha }) {
             })}
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="sm:w-1/2">
             <label className="block">
               <span className="block text-xs font-medium text-gray-600 mb-1">Monto a devolver</span>
               <InputNumero
@@ -190,25 +256,113 @@ export default function DevolucionModal({ venta, cliente, onClose, onHecha }) {
                 )}
               </span>
             </label>
-            <label className="block">
-              <span className="block text-xs font-medium text-gray-600 mb-1">Se devuelve en</span>
-              <select
-                value={metodo}
-                onChange={(e) => setMetodo(e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-              >
-                {METODOS_DEVOLUCION.map((m) => (
-                  <option key={m.value} value={m.value}>
-                    {m.label}
-                  </option>
-                ))}
-              </select>
-            </label>
           </div>
+
+          {monto > 0 && (
+            <div className="rounded-xl border border-gray-200 p-3 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-medium text-gray-600">Se devuelve en</p>
+                {medios == null ? (
+                  <button
+                    type="button"
+                    onClick={() => setMedios(aFilas(sugerido.length ? sugerido : [{ metodo: "efectivo", monto }]))}
+                    className="text-xs text-blue-600 hover:underline"
+                  >
+                    Devolver con otro medio
+                  </button>
+                ) : (
+                  <button type="button" onClick={() => setMedios(null)} className="text-xs text-blue-600 hover:underline">
+                    Volver a los medios con que pagó
+                  </button>
+                )}
+              </div>
+              {medios == null ? (
+                <>
+                  <ul className="text-sm text-gray-800 space-y-0.5">
+                    {sugerido.map((p) => (
+                      <li key={p.metodo} className="flex justify-between gap-3">
+                        <span>{nombreMetodo(p.metodo)}</span>
+                        <span className="font-medium">
+                          {p.metodo === "usd" ? `${formatUSD(p.usd)} (= ${formatCurrency(p.monto)})` : formatCurrency(p.monto)}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                  <p className="text-xs text-gray-500">
+                    Por los mismos medios con que pagó{sugerido.length > 1 ? ", en proporción a lo que pagó con cada uno" : ""}.
+                  </p>
+                </>
+              ) : (
+                <>
+                  {medios.map((m, i) => (
+                    <div key={i} className="flex items-center gap-2">
+                      <select
+                        value={m.metodo}
+                        onChange={(e) => cambiarMedio(i, cambioDeMedio(m, e.target.value))}
+                        aria-label={`Medio ${i + 1}`}
+                        className="flex-1 min-w-0 px-2 py-1.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      >
+                        {METODOS_DEVOLUCION.map((op) => (
+                          <option
+                            key={op.value}
+                            value={op.value}
+                            disabled={op.value !== m.metodo && medios.some((x) => x.metodo === op.value)}
+                          >
+                            {op.label}
+                          </option>
+                        ))}
+                      </select>
+                      <span className="text-xs text-gray-500 w-8 text-right">{m.metodo === "usd" ? "US$" : "$"}</span>
+                      <InputNumero
+                        value={m.valor}
+                        onChange={(v) => cambiarMedio(i, { valor: v === "" ? 0 : v })}
+                        aria-label={`Monto en ${nombreMetodo(m.metodo).toLowerCase()}`}
+                        className="w-32 px-2 py-1.5 border border-gray-300 rounded-lg text-sm text-right focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setMedios(medios.filter((_, j) => j !== i))}
+                        disabled={medios.length === 1}
+                        aria-label={`Quitar ${nombreMetodo(m.metodo).toLowerCase()}`}
+                        className="p-1.5 text-gray-400 hover:text-red-600 disabled:opacity-30"
+                      >
+                        <Trash2 size={15} />
+                      </button>
+                    </div>
+                  ))}
+                  {medios.some((m) => m.metodo === "usd") && (
+                    <p className="text-xs text-gray-500">
+                      {cotizacion
+                        ? `Dólar a ${formatCurrency(cotizacion)}${cotVenta ? " (el de la venta)" : " (el de hoy)"}.`
+                        : "No hay valor del dólar cargado: no se puede devolver en dólares."}
+                    </p>
+                  )}
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                    {medios.length < METODOS_DEVOLUCION.length ? (
+                      <button type="button" onClick={agregarMedio} className="text-xs text-blue-600 hover:underline flex items-center gap-1">
+                        <Plus size={13} /> Agregar otro medio
+                      </button>
+                    ) : (
+                      <span />
+                    )}
+                    <span className={`text-xs font-medium ${cuadra ? "text-green-700" : "text-red-600"}`} role="status">
+                      {cuadra
+                        ? `Repartido: ${formatCurrency(monto)} ✓`
+                        : diferencia > 0
+                          ? `Faltan ${formatCurrency(diferencia)}`
+                          : `Sobran ${formatCurrency(-diferencia)}`}
+                    </span>
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+
           <label className="block">
-            <span className="block text-xs font-medium text-gray-600 mb-1">Motivo (opcional)</span>
+            <span className="block text-xs font-medium text-gray-600 mb-1">Motivo de la devolución *</span>
             <input
               type="text"
+              required
               value={motivo}
               onChange={(e) => setMotivo(e.target.value)}
               placeholder="Ej.: no le funcionó, se equivocó de modelo..."
@@ -265,7 +419,7 @@ export function DevolucionRegistrada({ devolucion, onImprimir, onWhatsApp, onClo
             Devolución {devolucion.numero} registrada
           </h2>
           <p className="text-sm text-gray-500">
-            Se devolvieron {formatCurrency(devolucion.monto)} en {nombreMetodo(devolucion.metodo).toLowerCase()}.
+            Se devolvieron {textoDevolucion(devolucion)}.
           </p>
         </div>
         <div className="space-y-2">
@@ -294,7 +448,7 @@ export function ListaDevoluciones({ venta, onImprimir }) {
             <span className="font-medium">{d.numero}</span>
             <span className="text-gray-500">{formatDateTime(d.fecha)}</span>
             <span>
-              {formatCurrency(d.monto)} en {nombreMetodo(d.metodo).toLowerCase()}
+              {textoDevolucion(d)}
             </span>
             {d.usuario_nombre && <span className="text-gray-500">· {d.usuario_nombre}</span>}
             {onImprimir && (

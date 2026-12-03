@@ -7,6 +7,7 @@ from datetime import datetime, timedelta, timezone
 from bson import ObjectId
 from fastapi import HTTPException
 from app.utils.cajas import inicio_dia_local, dia_local, rango_periodo
+from app.utils.devoluciones import pagos_de_devolucion
 
 
 router = APIRouter()
@@ -208,7 +209,8 @@ async def get_ventas_report(
     for d in devoluciones:
         dia = dia_local(d["fecha"])
         por_dia[dia] = por_dia.get(dia, 0) - d["monto"]
-        por_metodo[d["metodo"]] = por_metodo.get(d["metodo"], 0) - d["monto"]
+        for p in pagos_de_devolucion(d):
+            por_metodo[p["metodo"]] = por_metodo.get(p["metodo"], 0) - p["monto"]
         por_sucursal[d["sucursal"]] = por_sucursal.get(d["sucursal"], 0) - d["monto"]
         # Al vendedor de la venta original: así la suma por vendedor da el total
         fila = por_vendedor.setdefault(d["vendedor_venta"], {"vendedor": d["vendedor_venta"], "cantidad": 0, "total": 0})

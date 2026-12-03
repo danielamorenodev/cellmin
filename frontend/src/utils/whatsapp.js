@@ -1,4 +1,5 @@
 import { formatCurrency, formatDateTime, formatUSD, METODOS_PAGO, textoTarjeta } from "./helpers";
+import { pagosDeDevolucion, textoPagos } from "./devoluciones";
 
 // Datos de cada local para el mensaje (los mismos de la orden impresa)
 const LOCALES = {
@@ -131,7 +132,6 @@ export function mensajeListo(r, cliente) {
 
 // Comprobante de una devolución
 export function mensajeDevolucion(venta, d, cliente) {
-  const metodo = { efectivo: "efectivo", transferencia: "transferencia", debito: "débito", credito: "crédito" }[d.metodo] || d.metodo;
   const lineas = [
     `${saludo(cliente)} Te dejamos el comprobante de tu devolución en ${local(venta.sucursal)}.`,
     "",
@@ -142,7 +142,14 @@ export function mensajeDevolucion(venta, d, cliente) {
     lineas.push(`• ${it.nombre_producto} x${it.cantidad}`);
     for (const imei of it.imeis || []) lineas.push(`   IMEI ${imei}`);
   }
-  lineas.push(`*Devuelto: ${formatCurrency(d.monto)}* en ${metodo}`);
+  const pagos = pagosDeDevolucion(d);
+  if (pagos.length > 1) {
+    lineas.push(`*Devuelto: ${formatCurrency(d.monto)}*`);
+    for (const p of pagos) lineas.push(`   ${textoPagos([p])}`);
+  } else {
+    lineas.push(`*Devuelto: ${textoPagos(pagos.length ? pagos : [{ metodo: "efectivo", monto: d.monto }])}*`);
+  }
+  if (d.motivo) lineas.push(`Motivo: ${d.motivo}`);
   lineas.push("", "Comprobante no válido como factura.");
   return lineas.join("\n");
 }

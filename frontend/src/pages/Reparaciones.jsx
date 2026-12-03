@@ -33,7 +33,8 @@ import { reparacionesService } from "../services/reparaciones.service";
 import { clientesService } from "../services/clientes.service";
 import toast from "react-hot-toast";
 import InputValidado from "../components/ui/InputValidado";
-import { errorDni, errorTelefono, errorImei, primerError } from "../utils/validaciones";
+import NuevoClienteModal from "../components/ui/NuevoClienteModal";
+import { errorImei } from "../utils/validaciones";
 import { confirmar } from "../utils/confirmar";
 import EncabezadoPagina from "../components/ui/EncabezadoPagina";
 import PrecioUSD from "../components/ui/PrecioUSD";
@@ -72,138 +73,6 @@ import { useEmailConfigurado, preferenciaEmail, avisarEnvio } from "../hooks/use
 import { CampoEnviarEmail, EnviarEmailModal } from "../components/ui/EnvioEmail";
 import EnviarWhatsApp from "../components/ui/EnviarWhatsApp";
 import { mensajeOrden, mensajeListo } from "../utils/whatsapp";
-
-function NuevoClienteModal({ onClose, onSave }) {
-  const [form, setForm] = useState({
-    nombre: "",
-    apellido: "",
-    dni: "",
-    telefono: "",
-    email: "",
-    direccion: "",
-  });
-  const [loading, setLoading] = useState(false);
-
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    const errorForm = primerError([form.dni, errorDni], [form.telefono, errorTelefono]);
-    if (errorForm) {
-      toast.error(errorForm);
-      return;
-    }
-    setLoading(true);
-    try {
-      const cliente = await clientesService.create(form);
-      toast.success("Cliente creado");
-      onSave(cliente);
-    } catch (error) {
-      toast.error(mensajeError(error, "Error al crear el cliente"));
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-2xl w-full max-w-md shadow-xl">
-        <div className="p-6 border-b border-gray-100">
-          <h2 className="text-lg font-semibold text-gray-800">Nuevo Cliente</h2>
-        </div>
-        <form onSubmit={handleSubmit} className="p-6 space-y-4">
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Nombre *
-              </label>
-              <input
-                type="text"
-                required
-                value={form.nombre}
-                onChange={(e) => setForm({ ...form, nombre: e.target.value })}
-                className="w-full px-3 py-2 border border-gray-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Apellido
-              </label>
-              <input
-                type="text"
-                value={form.apellido}
-                onChange={(e) => setForm({ ...form, apellido: e.target.value })}
-                className="w-full px-3 py-2 border border-gray-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                DNI
-              </label>
-              <InputValidado
-                type="text"
-                inputMode="numeric"
-                validar={errorDni}
-                value={form.dni}
-                onChange={(e) => setForm({ ...form, dni: e.target.value })}
-                className="w-full px-3 py-2 border border-gray-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Teléfono
-              </label>
-              <InputValidado
-                type="text"
-                inputMode="tel"
-                validar={errorTelefono}
-                value={form.telefono}
-                onChange={(e) => setForm({ ...form, telefono: e.target.value })}
-                className="w-full px-3 py-2 border border-gray-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
-            </div>
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              Email
-            </label>
-            <input
-              type="email"
-              value={form.email}
-              onChange={(e) => setForm({ ...form, email: e.target.value })}
-              className="w-full px-3 py-2 border border-gray-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              Dirección
-            </label>
-            <input
-              type="text"
-              value={form.direccion}
-              onChange={(e) => setForm({ ...form, direccion: e.target.value })}
-              className="w-full px-3 py-2 border border-gray-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
-          </div>
-          <div className="flex gap-3 pt-2">
-            <button data-cerrar
-              type="button"
-              onClick={onClose}
-              className="flex-1 py-2 border border-gray-300 text-gray-700 rounded-xl text-sm hover:bg-gray-50 transition"
-            >
-              Cancelar
-            </button>
-            <button
-              type="submit"
-              disabled={loading}
-              className="flex-1 py-2 bg-blue-600 text-white rounded-xl text-sm hover:bg-blue-700 disabled:bg-blue-400 transition"
-            >
-              {loading ? "Guardando..." : "Guardar"}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
-  );
-}
 
 // Crea un tipo de reparación en el momento (al definir el problema) y lo
 // agrega a la lista. Devuelve el tipo creado o null si no se pudo.

@@ -61,8 +61,16 @@ class ItemDevolucion(BaseModel):
     imeis: Optional[List[str]] = None  # celulares: cuáles se devuelven
 
 
+class PagoDevolucion(BaseModel):
+    metodo: str
+    monto: float                     # en pesos; en "usd", en dólares
+
+
 class DevolucionCreate(BaseModel):
     items: List[ItemDevolucion]
-    metodo: str = "efectivo"         # medio por el que se devuelve el dinero
+    # Medios por los que se devuelve el dinero. Si no vienen, por los mismos
+    # con que pagó, en proporción. "metodo" (uno solo) queda por compatibilidad.
+    pagos: Optional[List[PagoDevolucion]] = None
+    metodo: Optional[str] = None
     monto: Optional[float] = None    # si no viene, lo proporcional de lo pagado
-    motivo: Optional[str] = None
+    motivo: Optional[str] = None     # obligatorio

@@ -12,7 +12,9 @@ from app.utils import imei as imei_util
 from app.utils.stock import stock_en, aplicar_delta, descontar_varios
 import re
 from app.utils.cajas import caja_para_vender, exigir_dueno_o_admin, rango_periodo
-from app.utils.efectivo import exigir_efectivo
+from app.utils.efectivo import exigir_efectivo, exigir_dolares
+from app.utils.devoluciones import METODOS_DEVOLUCION, reparto_sugerido, armar_pagos, cotizacion_de_venta, texto_pagos
+from app.utils.cotizacion import cotizacion_venta
 from app.utils.idempotencia import resultado_previo, reclamar_clave, guardar_resultado, liberar_clave
 from app.utils.tarjetas import datos_tarjeta, texto_tarjeta
 from app.utils.personal import persona, ROLES_VENDEDOR
@@ -585,9 +587,6 @@ async def cancel_sale(sale_id: str, current_user: dict = Depends(get_current_use
 # El dinero sale de la caja abierta HOY en la sucursal de la venta; cada
 # producto vuelve o no al stock (si vino fallado).
 
-METODOS_DEVOLUCION = ("efectivo", "transferencia", "debito", "credito")
-
-
 def devuelto_por_item(sale) -> list:
     """Unidades ya devueltas de cada producto de la venta (por posición)."""
     devueltas = [0] * len(sale.get("items", []))
@@ -618,8 +617,9 @@ async def registrar_devolucion(sale_id: str, datos: DevolucionCreate, current_us
         raise HTTPException(status_code=404, detail="Venta no encontrada")
     if sale["estado"] != "completada":
         raise HTTPException(status_code=400, detail="La venta está cancelada: no se puede devolver")
-    if datos.metodo not in METODOS_DEVOLUCION:
-        raise HTTPException(status_code=400, detail="Elegí cómo se devuelve el dinero: efectivo, transferencia, débito o crédito")
+    motivo = (datos.motivo or "").strip()
+    if not motivo:
+        raise HTTPException(status_code=400, detail="Escribí el motivo de la devolución")
 
     sucursal = sale.get("sucursal", "sucursal_1")
     caja = await db.cajas.find_one({"estado": "abierta", "sucursal": sucursal})
@@ -686,8 +686,26 @@ async def registrar_devolucion(sale_id: str, datos: DevolucionCreate, current_us
             status_code=400,
             detail=f"El monto a devolver tiene que estar entre $0 y {maximo:,.2f} (lo que pagó por esas unidades).".replace(",", "X").replace(".", ",").replace("X", "."),
         )
-    if datos.metodo == "efectivo":
-        await exigir_efectivo(db, caja, monto, "esta devolución")
+    # Medios por los que se devuelve: los elegidos o, si no vienen, los mismos
+    # con que pagó (en proporción). En dólares, a la cotización de la venta.
+    if datos.pagos is not None:
+        cotizacion = cotizacion_de_venta(sale)
+        if not cotizacion and any(p.metodo == USD and p.monto > 0 for p in datos.pagos):
+            cotizacion = await cotizacion_venta(db)
+        pagos = armar_pagos(datos.pagos, monto, cotizacion)
+    elif datos.metodo:
+        if datos.metodo not in METODOS_DEVOLUCION or datos.metodo == USD:
+            raise HTTPException(status_code=400, detail="Elegí cómo se devuelve el dinero: efectivo, transferencia, débito o crédito")
+        pagos = [{"metodo": datos.metodo, "monto": monto}] if monto > 0 else []
+    else:
+        pagos = reparto_sugerido(sale, monto)
+        if any(p["metodo"] == USD and not p.get("cotizacion") for p in pagos):
+            raise HTTPException(status_code=400, detail="No se sabe a qué cotización se cobraron los dólares: elegí los medios a mano")
+    if monto > 0 and not pagos:
+        raise HTTPException(status_code=400, detail="Elegí por qué medio se devuelve el dinero")
+    en_efectivo = sum(p["monto"] for p in pagos if p["metodo"] == "efectivo")
+    await exigir_efectivo(db, caja, en_efectivo, "esta devolución")
+    await exigir_dolares(db, caja, sum(p.get("usd", 0) for p in pagos if p["metodo"] == USD), "esta devolución")
 
     ahora = datetime.utcnow()
     numero = await get_next_number(db, "devoluciones", "D-")
@@ -696,8 +714,9 @@ async def registrar_devolucion(sale_id: str, datos: DevolucionCreate, current_us
         "fecha": ahora,
         "items": elegidos,
         "monto": monto,
-        "metodo": datos.metodo,
-        "motivo": (datos.motivo or "").strip() or None,
+        "pagos": pagos,
+        "metodo": pagos[0]["metodo"] if len(pagos) == 1 else ("varios" if pagos else "efectivo"),
+        "motivo": motivo,
         "usuario_id": current_user["user_id"],
         "usuario_nombre": (await db.usuarios.find_one({"_id": ObjectId(current_user["user_id"])}, {"nombre": 1}) or {}).get("nombre", ""),
         "caja_id": str(caja["_id"]),
@@ -730,23 +749,30 @@ async def registrar_devolucion(sale_id: str, datos: DevolucionCreate, current_us
         })
         await aplicar_delta(db, it["producto_id"], it["variante_nombre"], sucursal, it["cantidad"])
 
-    if monto > 0:
-        await db.cajas.update_one({"_id": caja["_id"]}, {"$push": {"movimientos": {
+    # Un egreso de caja por cada medio (como en la venta)
+    egresos = []
+    for p in pagos:
+        egreso = {
             "tipo": "egreso",
-            "monto": monto,
+            "monto": p["monto"],
             "motivo": f"Devolución {numero} — venta {numero_venta}",
-            "metodo_pago": datos.metodo,
+            "metodo_pago": p["metodo"],
             "concepto": "devolucion_venta",
             "referencia_id": sale_id,
-            "notas": devolucion["motivo"],
+            "notas": motivo,
             "usuario_id": current_user["user_id"],
             "fecha": ahora,
-        }}})
+        }
+        if p["metodo"] == USD:
+            egreso["monto_usd"] = p["usd"]
+        egresos.append(egreso)
+    if egresos:
+        await db.cajas.update_one({"_id": caja["_id"]}, {"$push": {"movimientos": {"$each": egresos}}})
 
     detalle = ", ".join(f"{i['cantidad']} × {i['nombre_producto']}{'' if i['vuelve_stock'] else ' (no vuelve al stock)'}" for i in elegidos)
     await registrar_auditoria(
         db=db, usuario_id=current_user["user_id"], usuario_nombre=devolucion["usuario_nombre"],
         rol=current_user["role"], accion="devolucion", modulo="ventas",
-        descripcion=f"Devolución {numero} de la venta {numero_venta}: {detalle}. Devuelto: {monto} ({datos.metodo})",
+        descripcion=f"Devolución {numero} de la venta {numero_venta}: {detalle}. Devuelto: {texto_pagos(pagos)}. Motivo: {motivo}",
     )
     return {"message": "Devolución registrada", "numero": numero, "monto": monto, "devolucion": devolucion}

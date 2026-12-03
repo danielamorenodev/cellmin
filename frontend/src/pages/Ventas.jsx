@@ -53,6 +53,7 @@ import { useAuth } from "../context/AuthContext";
 import Paginacion from "../components/ui/Paginacion";
 import ThOrdenable from "../components/ui/ThOrdenable";
 import SelectorCliente from "../components/ui/SelectorCliente";
+import NuevoClienteModal from "../components/ui/NuevoClienteModal";
 import { useTabla } from "../hooks/useTabla";
 import TicketVenta from "../components/ui/TicketVenta";
 import DetalleVenta from "../components/ui/DetalleVenta";
@@ -140,6 +141,7 @@ function NuevaVentaModal({ onClose, onSave, sucursal }) {
   const { user } = useAuth();
   const [productos, setProductos] = useState([]);
   const [clientes, setClientes] = useState([]);
+  const [nuevoCliente, setNuevoCliente] = useState(null); // null = cerrado; texto buscado
   const [search, setSearch] = useState("");
   const [carrito, setCarrito] = useState([]);
   const [form, setForm] = useState({
@@ -867,9 +869,16 @@ function NuevaVentaModal({ onClose, onSave, sucursal }) {
           <div className="min-h-0 p-6 space-y-4 lg:overflow-y-auto">
             <div className="grid grid-cols-1 sm:grid-cols-[1fr_14rem] gap-3">
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Cliente
-                </label>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-sm font-medium text-gray-700">Cliente</label>
+                  <button
+                    type="button"
+                    onClick={() => setNuevoCliente("")}
+                    className="text-xs text-blue-600 hover:text-blue-700 font-medium"
+                  >
+                    + Nuevo cliente
+                  </button>
+                </div>
                 <SelectorCliente
                   clientes={clientes}
                   value={form.cliente_id}
@@ -877,7 +886,20 @@ function NuevaVentaModal({ onClose, onSave, sucursal }) {
                     setForm({ ...form, cliente_id: id });
                     setEmailDestino(clientes.find((c) => c.id === id)?.email || "");
                   }}
+                  onNuevo={(texto) => setNuevoCliente(texto)}
                 />
+                {nuevoCliente != null && (
+                  <NuevoClienteModal
+                    inicial={nuevoCliente}
+                    onClose={() => setNuevoCliente(null)}
+                    onSave={(cliente) => {
+                      setClientes((prev) => [...prev, cliente]);
+                      setForm((f) => ({ ...f, cliente_id: cliente.id }));
+                      setEmailDestino(cliente.email || "");
+                      setNuevoCliente(null);
+                    }}
+                  />
+                )}
               </div>
               <div>
                 <label htmlFor="venta-vendedor" className="block text-sm font-medium text-gray-700 mb-1">
