@@ -21,45 +21,45 @@ def _codigo(mensaje):
 
 def test_sin_email_configurado_avisa(client, tecnico):
     assert client.get("/api/auth/recuperar/estado").json() == {"disponible": False}
-    r = client.post("/api/auth/recuperar", json={"email": tecnico["email"]}, headers=ORIGEN)
+    r = client.post("/api/auth/recuperar", json={"usuario": tecnico["usuario"]}, headers=ORIGEN)
     assert r.status_code == 503
     assert "administrador" in r.json()["detail"]
 
 
 def test_el_link_va_al_email_de_la_empresa_y_cambia_la_clave(client, tecnico, empresa):
     assert client.get("/api/auth/recuperar/estado").json() == {"disponible": True}
-    r = client.post("/api/auth/recuperar", json={"email": tecnico["email"].upper()}, headers=ORIGEN)
+    r = client.post("/api/auth/recuperar", json={"usuario": tecnico["usuario"].upper()}, headers=ORIGEN)
     assert r.status_code == 200, r.text
     assert len(empresa) == 1
     m = empresa[0]
-    assert m["destino"] == "dueno@empresa.test"          # nunca al email del usuario
-    assert tecnico["nombre"] in m["texto"] and tecnico["email"] in m["texto"]
+    assert m["destino"] == "dueno@empresa.test"          # al email de la empresa
+    assert tecnico["nombre"] in m["texto"] and tecnico["usuario"] in m["texto"]
     assert "http://localhost:5173/recuperar?codigo=" in m["texto"]
     codigo = _codigo(m)
     assert client.get(f"/api/auth/recuperar/{codigo}").json()["nombre"] == tecnico["nombre"]
     assert client.post("/api/auth/recuperar/confirmar", json={"codigo": codigo, "nueva": "corta"}).status_code == 400
     r = client.post("/api/auth/recuperar/confirmar", json={"codigo": codigo, "nueva": "nueva-clave-1"})
     assert r.status_code == 200, r.text
-    login = client.post("/api/auth/login", data={"username": tecnico["email"], "password": "nueva-clave-1"})
+    login = client.post("/api/auth/login", data={"username": tecnico["usuario"], "password": "nueva-clave-1"})
     assert login.status_code == 200
     # El link sirve una sola vez
     assert client.post("/api/auth/recuperar/confirmar", json={"codigo": codigo, "nueva": "otra-clave-2"}).status_code == 400
 
 
 def test_email_inexistente_responde_igual_y_no_envia(client, empresa):
-    r = client.post("/api/auth/recuperar", json={"email": "nadie@x.com"}, headers=ORIGEN)
+    r = client.post("/api/auth/recuperar", json={"usuario": "nadie"}, headers=ORIGEN)
     assert r.status_code == 200
     assert empresa == []
 
 
 def test_origen_desconocido_no_arma_links(client, tecnico, empresa):
-    r = client.post("/api/auth/recuperar", json={"email": tecnico["email"]}, headers={"Origin": "https://malo.test"})
+    r = client.post("/api/auth/recuperar", json={"usuario": tecnico["usuario"]}, headers={"Origin": "https://malo.test"})
     assert r.status_code == 503
     assert empresa == []
 
 
 def test_link_vencido_o_inventado(client, tecnico, empresa, db):
-    client.post("/api/auth/recuperar", json={"email": tecnico["email"]}, headers=ORIGEN)
+    client.post("/api/auth/recuperar", json={"usuario": tecnico["usuario"]}, headers=ORIGEN)
     codigo = _codigo(empresa[0])
     from datetime import datetime, timedelta
     client.portal.call(db.recuperaciones.update_many, {}, {"$set": {"vence": datetime.utcnow() - timedelta(minutes=1)}})
@@ -69,7 +69,7 @@ def test_link_vencido_o_inventado(client, tecnico, empresa, db):
 
 def test_un_pedido_nuevo_anula_el_anterior_y_hay_limite(client, tecnico, empresa):
     for _ in range(5):
-        client.post("/api/auth/recuperar", json={"email": tecnico["email"]}, headers=ORIGEN)
+        client.post("/api/auth/recuperar", json={"usuario": tecnico["usuario"]}, headers=ORIGEN)
     assert len(empresa) == 3  # máximo 3 por hora
     viejo, nuevo = _codigo(empresa[0]), _codigo(empresa[-1])
     assert client.get(f"/api/auth/recuperar/{viejo}").status_code == 400

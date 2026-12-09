@@ -55,7 +55,7 @@ export default function RecuperarClave() {
       ) : (
         <form onSubmit={guardar} className="space-y-4">
           <p className="text-sm text-gray-600">
-            Usuario: <strong>{usuario.nombre}</strong> ({usuario.email})
+            Usuario: <strong>{usuario.nombre}</strong> (usuario «{usuario.usuario}»)
           </p>
           <CampoClave id="nueva" label="Contraseña nueva" value={nueva} onChange={setNueva} autoComplete="new-password" autoFocus />
           <CampoClave id="repetida" label="Repetila" value={repetida} onChange={setRepetida} autoComplete="new-password" />

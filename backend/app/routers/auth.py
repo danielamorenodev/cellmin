@@ -5,26 +5,23 @@ from app.utils.auth import verify_password, create_access_token, get_current_use
 from pydantic import BaseModel
 from bson import ObjectId
 from app.utils.logger import registrar_auditoria, guardar_evento
-import re
 
 router = APIRouter()
 
 
-def filtro_email(email: str) -> dict:
-    """El email se compara sin distinguir mayúsculas ni espacios."""
-    return {"$regex": f"^{re.escape((email or '').strip())}$", "$options": "i"}
+from app.utils.nombre_usuario import filtro_usuario
 
 @router.post("/login")
 async def login(request: Request, form_data: OAuth2PasswordRequestForm = Depends()):
     db = get_db()
-    user = await db.usuarios.find_one({"email": filtro_email(form_data.username), "activo": True})
+    user = await db.usuarios.find_one({"usuario": filtro_usuario(form_data.username), "activo": True})
     if not user or not verify_password(form_data.password, user["password"]):
-        # Se registra el intento (email y dirección), nunca la contraseña
-        existe = await db.usuarios.find_one({"email": filtro_email(form_data.username)}, {"nombre": 1, "activo": 1})
+        # Se registra el intento (usuario y dirección), nunca la contraseña
+        existe = await db.usuarios.find_one({"usuario": filtro_usuario(form_data.username)}, {"nombre": 1, "activo": 1})
         motivo = (
             "contraseña incorrecta" if existe and existe.get("activo", True)
             else "usuario desactivado" if existe
-            else "email no registrado"
+            else "usuario no registrado"
         )
         await guardar_evento(
             db, "ingreso_fallido", "autenticacion", "login_fallido",
@@ -35,7 +32,7 @@ async def login(request: Request, form_data: OAuth2PasswordRequestForm = Depends
         )
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Email o contraseña incorrectos"
+            detail="Usuario o contraseña incorrectos"
         )
     sucursales = user.get("sucursales", [user.get("sucursal", "sucursal_1")])
     token = create_access_token({
@@ -73,7 +70,7 @@ async def get_me(current_user: dict = Depends(get_current_user)):
     return {
         "id": str(user["_id"]),
         "nombre": user["nombre"],
-        "email": user["email"],
+        "usuario": user.get("usuario", ""),
         "rol": user["rol"],
         "sucursales": user.get("sucursales", [user.get("sucursal", "sucursal_1")]),
     }
@@ -108,8 +105,8 @@ async def cambiar_mi_clave(datos: CambioClave, current_user: dict = Depends(get_
 
 
 # ---------- Recuperación de contraseña ----------
-# Cualquier usuario puede pedirla desde el login con su email. El link NO va a
-# su email sino al único email de la empresa (RECUPERACION_EMAIL), que dice qué
+# Cualquier usuario puede pedirla desde el login con su nombre de usuario. El
+# link va al único email de la empresa (RECUPERACION_EMAIL), que dice qué
 # usuario lo pidió. Vale 30 minutos y una sola vez; en la base se guarda solo
 # el hash del código, así que una copia de la base no sirve para usarlo.
 import hashlib
@@ -123,7 +120,7 @@ from app.utils import email as email_util
 VALIDEZ_LINK = timedelta(minutes=30)
 MAXIMO_POR_HORA = 3  # pedidos por usuario (y 10 por dirección IP)
 RESPUESTA_GENERICA = (
-    "Si el email corresponde a un usuario activo, enviamos un link al email de la empresa "
+    "Si el usuario existe y está activo, enviamos un link al email de la empresa "
     "para crear una contraseña nueva. Vale 30 minutos."
 )
 
@@ -149,7 +146,7 @@ def _url_sistema(request: Request) -> str | None:
 
 
 class PedidoRecuperacion(BaseModel):
-    email: str
+    usuario: str
 
 
 class NuevaClave(BaseModel):
@@ -179,10 +176,10 @@ async def pedir_recuperacion(datos: PedidoRecuperacion, request: Request):
     if ip and await db.recuperaciones.count_documents({"ip": ip, "fecha": {"$gte": hace_una_hora}}) >= 10:
         raise HTTPException(status_code=429, detail="Demasiados pedidos. Probá de nuevo en una hora.")
 
-    user = await db.usuarios.find_one({"email": filtro_email(datos.email), "activo": True})
+    user = await db.usuarios.find_one({"usuario": filtro_usuario(datos.usuario), "activo": True})
     if not user:
         await guardar_evento(db, "ingreso_fallido", "autenticacion", "recuperar_clave",
-                             f"Pedido de recuperación con {datos.email[:120]}: no es un usuario activo", ip=ip)
+                             f"Pedido de recuperación con {datos.usuario[:120]}: no es un usuario activo", ip=ip)
         await db.recuperaciones.insert_one({"usuario_id": None, "ip": ip, "fecha": datetime.utcnow(), "usado": True})
         return {"message": RESPUESTA_GENERICA}
     uid = str(user["_id"])
@@ -199,16 +196,16 @@ async def pedir_recuperacion(datos: PedidoRecuperacion, request: Request):
     })
     link = f"{base}/recuperar?codigo={codigo}"
     nombre = html_util.escape(user["nombre"])
-    correo = html_util.escape(user["email"])
+    usuario = html_util.escape(user.get("usuario", ""))
     rol = html_util.escape(user.get("rol", ""))
     asunto = f"Cellmin: recuperar la contraseña de {user['nombre']}"
     texto = (
-        f"{user['nombre']} ({user['email']}, {user.get('rol', '')}) pidió crear una contraseña nueva en Cellmin.\n\n"
+        f"{user['nombre']} (usuario {user.get('usuario', '')}, {user.get('rol', '')}) pidió crear una contraseña nueva en Cellmin.\n\n"
         f"Para hacerlo, abrí este link (vale 30 minutos y una sola vez):\n{link}\n\n"
         "Si nadie lo pidió, ignorá este email: la contraseña actual sigue funcionando."
     )
     html = (
-        f"<p><strong>{nombre}</strong> ({correo}, {rol}) pidió crear una contraseña nueva en Cellmin.</p>"
+        f"<p><strong>{nombre}</strong> (usuario {usuario}, {rol}) pidió crear una contraseña nueva en Cellmin.</p>"
         f'<p><a href="{html_util.escape(link)}" style="display:inline-block;padding:10px 18px;background:#2563eb;'
         f'color:#fff;border-radius:8px;text-decoration:none">Crear contraseña nueva</a></p>'
         "<p>El link vale 30 minutos y se puede usar una sola vez.</p>"
@@ -218,7 +215,7 @@ async def pedir_recuperacion(datos: PedidoRecuperacion, request: Request):
         await email_util.enviar_email(_email_empresa(), asunto, html, texto)
     except email_util.ErrorEmail as e:
         from app.utils.logger import log_errores
-        log_errores.error(f"Recuperación de contraseña de {user['email']}: {e}")
+        log_errores.error(f"Recuperación de contraseña de {user.get('usuario', '')}: {e}")
         raise HTTPException(status_code=502, detail="No se pudo enviar el email. Probá más tarde o avisale al administrador.")
     await registrar_auditoria(
         db=db, usuario_id=uid, usuario_nombre=user["nombre"], rol=user.get("rol", ""),
@@ -242,7 +239,7 @@ async def _pedido_vigente(db, codigo: str):
 async def ver_recuperacion(codigo: str):
     """Para mostrar en la pantalla de qué usuario se cambia la contraseña."""
     _, user = await _pedido_vigente(get_db(), codigo)
-    return {"nombre": user["nombre"], "email": user["email"]}
+    return {"nombre": user["nombre"], "usuario": user.get("usuario", "")}
 
 
 @router.post("/recuperar/confirmar")

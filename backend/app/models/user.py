@@ -1,4 +1,5 @@
-from pydantic import BaseModel, EmailStr, field_validator
+from pydantic import BaseModel, field_validator
+from app.utils.nombre_usuario import validar_usuario
 from typing import Optional, List
 from datetime import datetime
 
@@ -20,7 +21,7 @@ def _validar_sucursales(v):
 
 class UserCreate(BaseModel):
     nombre: str
-    email: EmailStr
+    usuario: str  # con el que inicia sesión
     password: str
     rol: str  # administrador, cajero, vendedor, deposito, tecnico
     sucursales: List[str] = ["sucursal_1"]
@@ -37,15 +38,15 @@ class UserCreate(BaseModel):
             raise ValueError("El nombre es obligatorio")
         return v.strip()
 
-    @field_validator("email")
+    @field_validator("usuario")
     @classmethod
-    def email_minusculas(cls, v):
-        return v.lower()
+    def usuario_valido(cls, v):
+        return validar_usuario(v)
 
 
 class UserUpdate(BaseModel):
     nombre: Optional[str] = None
-    email: Optional[EmailStr] = None
+    usuario: Optional[str] = None
     password: Optional[str] = None
     rol: Optional[str] = None
     sucursales: Optional[List[str]] = None
@@ -64,16 +65,16 @@ class UserUpdate(BaseModel):
             return None
         return v
 
-    @field_validator("email")
+    @field_validator("usuario")
     @classmethod
-    def email_minusculas(cls, v):
-        return v.lower() if v else v
+    def usuario_valido(cls, v):
+        return validar_usuario(v) if v is not None else v
 
 
 class UserResponse(BaseModel):
     id: str
     nombre: str
-    email: str
+    usuario: str
     rol: str
     sucursales: List[str]
     activo: bool

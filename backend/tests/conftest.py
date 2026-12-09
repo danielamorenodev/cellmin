@@ -60,7 +60,7 @@ def db(client):
 def _crear_usuario(client, nombre, rol, sucursales=("sucursal_1",)):
     doc = {
         "nombre": nombre,
-        "email": f"{nombre.lower().replace(' ', '.')}@test.com",
+        "usuario": nombre.lower().replace(" ", "."),
         "password": hash_password("clave1234"),
         "rol": rol,
         "sucursales": list(sucursales),

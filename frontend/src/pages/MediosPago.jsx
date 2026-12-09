@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { mensajeError } from "../utils/helpers";
-import { Plus, Edit, Trash2, ToggleLeft, CreditCard, PlusCircle, X } from "lucide-react";
+import { mensajeError, formatCurrency } from "../utils/helpers";
+import { Plus, Edit, Trash2, ToggleLeft, CreditCard, PlusCircle, X, Percent } from "lucide-react";
 import toast from "react-hot-toast";
 import { confirmar } from "../utils/confirmar";
 import { tarjetasService } from "../services/tarjetas.service";
@@ -9,6 +9,8 @@ import InputNumero from "../components/ui/InputNumero";
 import EncabezadoPagina from "../components/ui/EncabezadoPagina";
 import Paginacion from "../components/ui/Paginacion";
 import { useTabla } from "../hooks/useTabla";
+import { preciosService } from "../services/precios.service";
+import { MEDIOS_CONTADO, textoAjuste } from "../utils/listaPrecios";
 
 const CAMPO =
   "w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500";
@@ -195,6 +197,119 @@ function TarjetaModal({ tarjeta, onClose, onSave }) {
 }
 
 // Configuración → Medios de pago: tarjetas aceptadas y sus planes de cuotas
+// Descuento o recargo de cada medio de contado, sobre el precio de lista.
+// Se ven en Ventas → Lista de precios (el crédito usa los planes de cada tarjeta).
+function AjustesMedios() {
+  const [guardados, setGuardados] = useState(null);
+  const [form, setForm] = useState(null); // { efectivo: { tipo, pct }, ... }
+  const [guardando, setGuardando] = useState(false);
+
+  const aForm = (a) =>
+    Object.fromEntries(
+      MEDIOS_CONTADO.map((m) => {
+        const v = Number(a[m.id]) || 0;
+        return [m.id, { tipo: v < 0 ? "descuento" : v > 0 ? "recargo" : "ninguno", pct: Math.abs(v) }];
+      }),
+    );
+  useEffect(() => {
+    preciosService
+      .getAjustes()
+      .then((a) => {
+        setGuardados(a);
+        setForm(aForm(a));
+      })
+      .catch(() => toast.error("Error al cargar los descuentos por medio de pago"));
+  }, []);
+
+  if (!form) return null;
+  const valor = (f) => (f.tipo === "ninguno" ? 0 : (f.tipo === "descuento" ? -1 : 1) * (Number(f.pct) || 0));
+  const datos = Object.fromEntries(MEDIOS_CONTADO.map((m) => [m.id, valor(form[m.id])]));
+  const cambio = MEDIOS_CONTADO.some((m) => datos[m.id] !== (Number(guardados[m.id]) || 0));
+  const cambiar = (id, cambios) => setForm({ ...form, [id]: { ...form[id], ...cambios } });
+
+  const guardar = async () => {
+    for (const m of MEDIOS_CONTADO) {
+      const f = form[m.id];
+      if (f.tipo !== "ninguno" && !(Number(f.pct) > 0)) return toast.error(`Indicá el % de ${f.tipo} de ${m.label.toLowerCase()}`);
+      if (f.tipo === "descuento" && Number(f.pct) > 90) return toast.error("El descuento no puede pasar del 90 %");
+      if (f.tipo === "recargo" && Number(f.pct) > 300) return toast.error("El recargo no puede pasar del 300 %");
+    }
+    setGuardando(true);
+    try {
+      const a = await preciosService.guardarAjustes(datos);
+      setGuardados(a);
+      setForm(aForm(a));
+      toast.success("Descuentos guardados: la lista de precios ya los usa");
+    } catch (error) {
+      toast.error(mensajeError(error, "No se pudieron guardar los descuentos"));
+    } finally {
+      setGuardando(false);
+    }
+  };
+
+  return (
+    <section className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 space-y-4" aria-labelledby="titulo-ajustes">
+      <div>
+        <h2 id="titulo-ajustes" className="font-semibold text-gray-800 flex items-center gap-2">
+          <Percent size={18} className="text-blue-600" /> Descuentos y recargos por medio de pago
+        </h2>
+        <p className="text-sm text-gray-500 mt-0.5">
+          Se aplican sobre el precio de lista en <strong>Ventas → Lista de precios</strong>. El crédito usa el recargo de cada
+          plan de cuotas de las tarjetas (abajo).
+        </p>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-3">
+        {MEDIOS_CONTADO.map((m) => {
+          const f = form[m.id];
+          const ej = 100000 * (1 + valor(f) / 100);
+          return (
+            <div key={m.id} className="rounded-xl border border-gray-200 p-3 space-y-2">
+              <p className="text-sm font-medium text-gray-700">{m.label}</p>
+              <div className="flex gap-2">
+                <select
+                  value={f.tipo}
+                  onChange={(e) => cambiar(m.id, { tipo: e.target.value })}
+                  aria-label={`Ajuste de ${m.label.toLowerCase()}`}
+                  className={`${CAMPO} flex-1`}
+                >
+                  <option value="ninguno">Sin ajuste</option>
+                  <option value="descuento">Descuento</option>
+                  <option value="recargo">Recargo</option>
+                </select>
+                {f.tipo !== "ninguno" && (
+                  <div className="relative w-24">
+                    <InputNumero
+                      value={f.pct}
+                      onChange={(v) => cambiar(m.id, { pct: v === "" ? "" : v })}
+                      aria-label={`Porcentaje de ${f.tipo} de ${m.label.toLowerCase()}`}
+                      className={`${CAMPO} pr-7 text-right`}
+                    />
+                    <span className="absolute right-3 top-1/2 -translate-y-1/2 text-sm text-gray-500">%</span>
+                  </div>
+                )}
+              </div>
+              <p className="text-xs text-gray-500">
+                Ej.: lista {formatCurrency(100000)} → <strong className="text-gray-700">{formatCurrency(ej)}</strong>
+                {textoAjuste(valor(f)) && ` (${textoAjuste(valor(f))})`}
+              </p>
+            </div>
+          );
+        })}
+      </div>
+      <div className="flex justify-end">
+        <button
+          type="button"
+          onClick={guardar}
+          disabled={!cambio || guardando}
+          className="px-4 py-2 bg-blue-600 text-white rounded-xl hover:bg-blue-700 disabled:opacity-50 text-sm font-medium"
+        >
+          {guardando ? "Guardando..." : "Guardar descuentos"}
+        </button>
+      </div>
+    </section>
+  );
+}
+
 export default function MediosPago() {
   const [tarjetas, setTarjetas] = useState([]);
   const tabla = useTabla(tarjetas, { porPagina: 12, ordenInicial: { campo: "nombre", dir: "asc" } });
@@ -246,7 +361,7 @@ export default function MediosPago() {
     <div className="space-y-6">
       <EncabezadoPagina
         titulo="Medios de pago"
-        subtitulo="Tarjetas que se aceptan y sus planes de cuotas. Al cobrar con tarjeta se elige cuál y en cuántas cuotas."
+        subtitulo="Descuentos por medio de pago, y tarjetas que se aceptan con sus planes de cuotas."
       >
         <button
           onClick={() => setModal({})}
@@ -255,6 +370,12 @@ export default function MediosPago() {
           <Plus size={18} /> Nueva Tarjeta
         </button>
       </EncabezadoPagina>
+
+      <AjustesMedios />
+
+      <h2 className="font-semibold text-gray-800 flex items-center gap-2">
+        <CreditCard size={18} className="text-blue-600" /> Tarjetas y planes de cuotas
+      </h2>
 
       {loading ? (
         <div className="flex justify-center py-12">

@@ -52,7 +52,7 @@ const SUCURSALES = [
 function UsuarioModal({ usuario, onClose, onSave }) {
   const [form, setForm] = useState({
     nombre: usuario?.nombre || "",
-    email: usuario?.email || "",
+    usuario: usuario?.usuario || "",
     password: "",
     rol: usuario?.rol || "vendedor",
     sucursales: usuario?.sucursales || ["sucursal_1"],
@@ -102,16 +102,34 @@ function UsuarioModal({ usuario, onClose, onSave }) {
             />
           </div>
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              Email *
+            <label htmlFor="usuario-login" className="block text-sm font-medium text-gray-700 mb-1">
+              Usuario * <span className="font-normal text-gray-500">(con el que inicia sesión)</span>
             </label>
             <input
-              type="email"
+              id="usuario-login"
+              type="text"
               required
-              value={form.email}
-              onChange={(e) => setForm({ ...form, email: e.target.value })}
+              minLength={3}
+              maxLength={30}
+              value={form.usuario}
+              // Minúsculas, sin espacios ni tildes (como lo guarda el servidor)
+              onChange={(e) =>
+                setForm({
+                  ...form,
+                  usuario: e.target.value
+                    .toLowerCase()
+                    .normalize("NFD")
+                    .replace(/[\u0300-\u036f]/g, "")
+                    .replace(/\s+/g, "."),
+                })
+              }
+              placeholder="Ej.: sofia o caja1"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
               className="w-full px-3 py-2 border border-gray-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
             />
+            <p className="text-xs text-gray-500 mt-1">Letras, números, punto, guion o guion bajo (de 3 a 30).</p>
           </div>
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">
@@ -238,7 +256,7 @@ export default function Usuarios() {
   const filtered = usuarios.filter((u) => {
     if (
       filtros.busqueda &&
-      !`${u.nombre} ${u.email}`
+      !`${u.nombre} ${u.usuario}`
         .toLowerCase()
         .includes(filtros.busqueda.toLowerCase())
     )
@@ -340,7 +358,7 @@ export default function Usuarios() {
           />
           <input
             type="text"
-            placeholder="Buscar por nombre o email..."
+            placeholder="Buscar por nombre o usuario..."
             value={filtros.busqueda}
             onChange={(e) =>
               setFiltros({ ...filtros, busqueda: e.target.value })
@@ -386,7 +404,7 @@ export default function Usuarios() {
               <thead className="bg-gray-50 border-b border-gray-100">
                 <tr>
                   <ThOrdenable campo="nombre" tabla={tabla} className="px-6 py-3">Usuario</ThOrdenable>
-                  <ThOrdenable campo="email" tabla={tabla} className="px-6 py-3">Email</ThOrdenable>
+                  <ThOrdenable campo="usuario" tabla={tabla} className="px-6 py-3">Usuario</ThOrdenable>
                   <ThOrdenable campo="rol" tabla={tabla} className="px-6 py-3">Rol</ThOrdenable>
                   <ThOrdenable campo="sucursal" tabla={tabla} className="px-6 py-3">Sucursal</ThOrdenable>
                   <ThOrdenable campo="estado" tabla={tabla} className="px-6 py-3">Estado</ThOrdenable>
@@ -423,7 +441,7 @@ export default function Usuarios() {
                         </div>
                       </td>
                       <td className="px-6 py-4 text-sm text-gray-600">
-                        {usuario.email}
+                        {usuario.usuario}
                       </td>
                       <td className="col-centro px-6 py-4">
                         <span
@@ -487,7 +505,7 @@ export default function Usuarios() {
                             </span>
                           )}
                         </div>
-                        <p className="text-xs text-gray-500">{usuario.email}</p>
+                        <p className="text-xs text-gray-500">{usuario.usuario}</p>
                       </div>
                     </div>
                     <MenuAcciones acciones={construirAcciones(usuario)} />

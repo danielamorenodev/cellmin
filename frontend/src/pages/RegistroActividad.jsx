@@ -145,7 +145,7 @@ export default function RegistroActividad() {
             <input
               value={filtros.texto}
               onChange={(e) => setFiltros({ ...filtros, texto: e.target.value })}
-              placeholder="N° de venta, email..."
+              placeholder="N° de venta, usuario..."
               className={`${campo} w-full pl-8`}
             />
           </span>

@@ -33,8 +33,8 @@ export function AuthProvider({ children }) {
     setLoading(false);
   }, []);
 
-  const login = async (email, password) => {
-    const data = await authService.login(email, password);
+  const login = async (usuario, password) => {
+    const data = await authService.login(usuario, password);
     localStorage.setItem("token", data.access_token);
     const userData = {
       id: data.id || idDelToken(data.access_token),

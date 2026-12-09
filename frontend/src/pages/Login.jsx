@@ -13,7 +13,7 @@ const ETIQUETA = "block text-sm font-medium text-gray-700 mb-1";
 // Mensaje claro según lo que pasó al ingresar
 function motivoError(error) {
   if (!error.response) return "No se pudo conectar con el servidor. Revisá la conexión a internet.";
-  if (error.response.status === 401) return "Email o contraseña incorrectos.";
+  if (error.response.status === 401) return "Usuario o contraseña incorrectos.";
   if (error.response.status === 429) return "Demasiados intentos. Esperá unos minutos y probá de nuevo.";
   return mensajeError(error, "No se pudo ingresar. Probá de nuevo.");
 }
@@ -88,8 +88,8 @@ export function CampoClave({ id, label, value, onChange, autoComplete, autoFocus
   );
 }
 
-function OlvideClave({ emailInicial, onVolver }) {
-  const [email, setEmail] = useState(emailInicial);
+function OlvideClave({ usuarioInicial, onVolver }) {
+  const [usuario, setUsuario] = useState(usuarioInicial);
   const [enviando, setEnviando] = useState(false);
   const [resultado, setResultado] = useState(null); // { tipo, texto }
   const [disponible, setDisponible] = useState(true);
@@ -106,7 +106,7 @@ function OlvideClave({ emailInicial, onVolver }) {
     setEnviando(true);
     setResultado(null);
     try {
-      const r = await authService.pedirRecuperacion(email.trim());
+      const r = await authService.pedirRecuperacion(usuario.trim());
       setResultado({ tipo: "ok", texto: r.message });
     } catch (error) {
       setResultado({ tipo: "error", texto: mensajeError(error, "No se pudo enviar el pedido. Probá de nuevo.") });
@@ -119,7 +119,7 @@ function OlvideClave({ emailInicial, onVolver }) {
     <>
       <h2 className="text-xl font-semibold text-gray-900 mb-2">Recuperar la contraseña</h2>
       <p className="text-sm text-gray-600 mb-5">
-        Escribí tu email de usuario. Te mandamos un link para crear una contraseña nueva al{" "}
+        Escribí tu usuario. Te mandamos un link para crear una contraseña nueva al{" "}
         <strong>email de la empresa</strong>: pedíselo a quien lo revisa. El link vale 30 minutos.
       </p>
       {!disponible ? (
@@ -132,15 +132,18 @@ function OlvideClave({ emailInicial, onVolver }) {
       ) : (
         <form onSubmit={enviar} className="space-y-4">
           <div>
-            <label htmlFor="recuperar-email" className={ETIQUETA}>
-              Email
+            <label htmlFor="recuperar-usuario" className={ETIQUETA}>
+              Usuario
             </label>
             <input
-              id="recuperar-email"
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="tu@email.com"
+              id="recuperar-usuario"
+              type="text"
+              value={usuario}
+              onChange={(e) => setUsuario(e.target.value)}
+              placeholder="Tu usuario"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
               autoComplete="username"
               autoFocus
               required
@@ -169,7 +172,7 @@ function OlvideClave({ emailInicial, onVolver }) {
 }
 
 export default function Login() {
-  const [email, setEmail] = useState("");
+  const [usuario, setUsuario] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -182,7 +185,7 @@ export default function Login() {
     setLoading(true);
     setError("");
     try {
-      const user = await login(email, password);
+      const user = await login(usuario.trim(), password);
       toast.success(`¡Bienvenido, ${user.nombre}!`);
       navigate("/dashboard");
     } catch (err) {
@@ -195,21 +198,24 @@ export default function Login() {
   return (
     <Marco>
       {olvide ? (
-        <OlvideClave emailInicial={email} onVolver={() => setOlvide(false)} />
+        <OlvideClave usuarioInicial={usuario} onVolver={() => setOlvide(false)} />
       ) : (
         <>
           <h2 className="text-xl font-semibold text-gray-900 mb-6">Iniciar sesión</h2>
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
-              <label htmlFor="login-email" className={ETIQUETA}>
-                Email
+              <label htmlFor="login-usuario" className={ETIQUETA}>
+                Usuario
               </label>
               <input
-                id="login-email"
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="tu@email.com"
+                id="login-usuario"
+                type="text"
+                value={usuario}
+                onChange={(e) => setUsuario(e.target.value)}
+                placeholder="Tu usuario"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
                 autoComplete="username"
                 required
                 className={CAMPO}

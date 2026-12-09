@@ -17,6 +17,7 @@ import CompraDetalle from "./pages/CompraDetalle";
 import Ventas from "./pages/Ventas";
 import VentaDetalle from "./pages/VentaDetalle";
 import Caja from "./pages/Caja";
+import ListaPrecios from "./pages/ListaPrecios";
 import Reparaciones from "./pages/Reparaciones";
 import ReparacionDetalle from "./pages/ReparacionDetalle";
 import Usuarios from "./pages/Usuarios";
@@ -127,6 +128,14 @@ export default function App() {
         element={
           <PrivateLayout>
             <VentaDetalle />
+          </PrivateLayout>
+        }
+      />
+      <Route
+        path="/precios"
+        element={
+          <PrivateLayout>
+            <ListaPrecios />
           </PrivateLayout>
         }
       />

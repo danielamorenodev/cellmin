@@ -14,15 +14,15 @@ export const GUIAS = [
       {
         "pasos": [
           "Abrí el navegador y entrá a la dirección del sistema.",
-          "Escribí tu email y tu contraseña.",
+          "Escribí tu usuario y tu contraseña (el usuario te lo da el administrador; no distingue mayúsculas).",
           "Presioná **Ingresar**. Vas a ver la pantalla de **Inicio** y el menú con las funciones de tu puesto."
         ]
       },
       {
-        "texto": "Si el email o la contraseña no coinciden, el aviso aparece en rojo debajo de la contraseña. Con el ojito del campo podés ver lo que escribiste. Por seguridad, la sesión se cierra sola a las 8 horas. Para salir antes, usá **Salir**, arriba a la derecha."
+        "texto": "Si el usuario o la contraseña no coinciden, el aviso aparece en rojo debajo de la contraseña. Con el ojito del campo podés ver lo que escribiste. Por seguridad, la sesión se cierra sola a las 8 horas. Para salir antes, usá **Salir**, arriba a la derecha."
       },
       {
-        "texto": "**¿Te olvidaste la contraseña?** En el ingreso, tocá **¿Olvidaste tu contraseña?**, escribí tu email y presioná **Enviar link**. El link **no llega a tu email**: llega al **email de la empresa**, que dice qué usuario lo pidió. Pedíselo a quien lo revisa. Al abrirlo, cargás la contraseña nueva dos veces y presionás **Guardar contraseña**. El link vale 30 minutos y sirve una sola vez. Si la opción dice que no está configurada, el administrador te asigna una nueva desde Configuración → Usuarios."
+        "texto": "**¿Te olvidaste la contraseña?** En el ingreso, tocá **¿Olvidaste tu contraseña?**, escribí tu usuario y presioná **Enviar link**. El link llega al **email de la empresa**, que dice qué usuario lo pidió. Pedíselo a quien lo revisa. Al abrirlo, cargás la contraseña nueva dos veces y presionás **Guardar contraseña**. El link vale 30 minutos y sirve una sola vez. Si la opción dice que no está configurada, el administrador te asigna una nueva desde Configuración → Usuarios."
       }
     ]
   },
@@ -362,6 +362,31 @@ export const GUIAS = [
     ]
   },
   {
+    "id": "6-lista-de-precios",
+    "capitulo": "Vendedor",
+    "titulo": "Consultar la lista de precios",
+    "perfiles": [
+      "administrador",
+      "cajero",
+      "vendedor"
+    ],
+    "ruta": "/precios",
+    "bloques": [
+      {
+        "texto": "En **Ventas → Lista de precios** ves cuánto sale cada producto según cómo paga el cliente, calculado sobre el **precio de lista**."
+      },
+      {
+        "pasos": [
+          "**Contado:** efectivo, transferencia y débito, con el descuento o recargo de cada uno (lo indica arriba de cada columna).",
+          "**Crédito:** elegí la tarjeta en **Crédito con** y ves cada plan: el valor de la cuota (por ejemplo, 3 × $ 12.000) y el total.",
+          "Buscá por nombre o código de barras (se puede escanear), filtrá por categoría o marcá **Solo con stock**. Si las variantes de un producto tienen precios distintos, aparece una fila por variante.",
+          "Los productos con precio en dólares tienen la marca **US$**. Con **Pesos / Dólares** cambiás la moneda: en dólares se ven esos productos con todos sus precios calculados en dólares.",
+          "**Exportar a Excel** descarga lo que estás viendo filtrado: una hoja **Contado** (en pesos y, para los productos en dólares, también en US$) y una hoja por cada tarjeta de crédito con la cuota y el total de cada plan."
+        ]
+      }
+    ]
+  },
+  {
     "id": "6-registrar-una-venta",
     "capitulo": "Vendedor",
     "titulo": "Registrar una venta",
@@ -571,6 +596,24 @@ export const GUIAS = [
     ]
   },
   {
+    "id": "8-descuentos-por-medio-de-pago",
+    "capitulo": "Administrador",
+    "titulo": "Descuentos y recargos por medio de pago",
+    "perfiles": [
+      "administrador"
+    ],
+    "ruta": "/medios-pago",
+    "bloques": [
+      {
+        "pasos": [
+          "En **Configuración → Medios de pago**, arriba, en **Descuentos y recargos por medio de pago**, elegí para **efectivo**, **transferencia** y **débito** si tienen **Descuento**, **Recargo** o **Sin ajuste**, y el %. Debajo de cada uno ves un ejemplo sobre $ 100.000.",
+          "Presioná **Guardar descuentos**: la **Lista de precios** se actualiza sola. El crédito usa el recargo de cada plan de cuotas de las tarjetas.",
+          "Cada cambio queda en el Registro de actividad (quién, cuándo y de cuánto a cuánto)."
+        ]
+      }
+    ]
+  },
+  {
     "id": "8-cargar-el-valor-del-do-lar",
     "capitulo": "Administrador",
     "titulo": "Cargar el valor del dólar",
@@ -604,7 +647,7 @@ export const GUIAS = [
       {
         "pasos": [
           "En **Configuración → Usuarios**, creá un nuevo usuario.",
-          "Cargá nombre, email, contraseña inicial, perfil y sucursales. Los usuarios son también la lista de vendedores y técnicos que se eligen en ventas y órdenes.",
+          "Cargá nombre, **usuario** (con el que inicia sesión: letras sin tilde, números, punto, guion o guion bajo; por ejemplo «sofia» o «caja1»), contraseña inicial, perfil y sucursales. Los usuarios son también la lista de vendedores y técnicos que se eligen en ventas y órdenes.",
           "Para dar de baja a alguien, desactivalo: su historial se conserva.",
           "Si alguien olvidó su contraseña, en las acciones del usuario elegí **Cambiar contraseña** y asignale una nueva (al menos 8 caracteres). Queda en el registro de actividad."
         ]
@@ -635,7 +678,7 @@ export const GUIAS = [
     "ruta": "/actividad",
     "bloques": [
       {
-        "texto": "En **Configuración → Registro de actividad** se ve quién hizo qué y cuándo (ventas, cajas, órdenes, cambios de precios, usuarios), los **intentos de ingreso fallidos** (con el email que se intentó y desde qué dirección, nunca la contraseña) y los **errores del sistema**. Arriba hay un resumen de la última semana y se puede filtrar por fecha, tipo, módulo, usuario o texto. El registro se guarda un año."
+        "texto": "En **Configuración → Registro de actividad** se ve quién hizo qué y cuándo (ventas, cajas, órdenes, cambios de precios, usuarios), los **intentos de ingreso fallidos** (con el usuario que se intentó y desde qué dirección, nunca la contraseña) y los **errores del sistema**. Arriba hay un resumen de la última semana y se puede filtrar por fecha, tipo, módulo, usuario o texto. El registro se guarda un año."
       }
     ]
   },

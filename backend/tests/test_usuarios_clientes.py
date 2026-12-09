@@ -9,42 +9,42 @@ def test_api_arranca(client):
 
 def test_crear_usuario_guarda_sucursales(client, admin):
     r = client.post("/api/users/", headers=admin["headers"], json={
-        "nombre": "Ana", "email": "ana@test.com", "password": "clave1234",
+        "nombre": "Ana", "usuario": "ana", "password": "clave1234",
         "rol": "vendedor", "sucursales": ["sucursal_2"],
     })
     assert r.status_code == 200, r.text
     assert r.json()["sucursales"] == ["sucursal_2"]
     lista = client.get("/api/users/", headers=admin["headers"]).json()
-    ana = next(u for u in lista if u["email"] == "ana@test.com")
+    ana = next(u for u in lista if u["usuario"] == "ana")
     assert ana["sucursales"] == ["sucursal_2"]
 
 
 def test_crear_usuario_rol_invalido(client, admin):
     r = client.post("/api/users/", headers=admin["headers"], json={
-        "nombre": "X", "email": "x@test.com", "password": "clave1234", "rol": "jefe",
+        "nombre": "X", "usuario": "xx1", "password": "clave1234", "rol": "jefe",
     })
     assert r.status_code == 400
 
 
-def test_crear_usuario_email_repetido_sin_importar_mayusculas(client, admin):
-    datos = {"nombre": "Ana", "email": "ana@test.com", "password": "clave1234", "rol": "vendedor"}
+def test_crear_usuario_usuario_repetido_sin_importar_mayusculas(client, admin):
+    datos = {"nombre": "Ana", "usuario": "ana", "password": "clave1234", "rol": "vendedor"}
     assert client.post("/api/users/", headers=admin["headers"], json=datos).status_code == 200
-    r = client.post("/api/users/", headers=admin["headers"], json={**datos, "email": "ANA@test.com"})
+    r = client.post("/api/users/", headers=admin["headers"], json={**datos, "usuario": "ANA"})
     assert r.status_code == 400
 
 
-def test_editar_usuario_email_repetido(client, admin):
+def test_editar_usuario_usuario_repetido(client, admin):
     a = client.post("/api/users/", headers=admin["headers"], json={
-        "nombre": "Ana", "email": "ana@test.com", "password": "clave1234", "rol": "vendedor"}).json()
+        "nombre": "Ana", "usuario": "ana", "password": "clave1234", "rol": "vendedor"}).json()
     client.post("/api/users/", headers=admin["headers"], json={
-        "nombre": "Beto", "email": "beto@test.com", "password": "clave1234", "rol": "vendedor"})
-    r = client.put(f"/api/users/{a['id']}", headers=admin["headers"], json={"email": "beto@test.com"})
+        "nombre": "Beto", "usuario": "beto", "password": "clave1234", "rol": "vendedor"})
+    r = client.put(f"/api/users/{a['id']}", headers=admin["headers"], json={"usuario": "beto"})
     assert r.status_code == 400
 
 
 def test_editar_usuario_cambia_sucursales(client, admin):
     a = client.post("/api/users/", headers=admin["headers"], json={
-        "nombre": "Ana", "email": "ana@test.com", "password": "clave1234", "rol": "vendedor"}).json()
+        "nombre": "Ana", "usuario": "ana", "password": "clave1234", "rol": "vendedor"}).json()
     r = client.put(f"/api/users/{a['id']}", headers=admin["headers"], json={
         "sucursales": ["sucursal_1", "sucursal_2"]})
     assert r.status_code == 200, r.text
@@ -126,3 +126,34 @@ def test_orden_con_cliente_inexistente(client, vendedor):
         "equipo": {"marca": "Samsung", "modelo": "A10"},
     })
     assert r.status_code == 400
+
+
+# ── Ingreso con nombre de usuario ──
+
+def test_ingreso_con_nombre_de_usuario(client, admin):
+    assert client.post("/api/users/", headers=admin["headers"], json={
+        "nombre": "Ana López", "usuario": "Ana.Lopez", "password": "clave1234", "rol": "vendedor"}).status_code == 200
+    r = client.post("/api/auth/login", data={"username": " ANA.lopez ", "password": "clave1234"})
+    assert r.status_code == 200, r.text
+    me = client.get("/api/auth/me", headers={"Authorization": f"Bearer {r.json()['access_token']}"}).json()
+    assert me["usuario"] == "ana.lopez" and "email" not in me
+    r = client.post("/api/auth/login", data={"username": "ana.lopez", "password": "otra"})
+    assert r.status_code == 401 and r.json()["detail"] == "Usuario o contraseña incorrectos"
+    assert "email" not in client.get("/api/users/", headers=admin["headers"]).json()[0]
+
+
+def test_usuario_invalido(client, admin):
+    for malo in ("ab", "con espacio", "julián", "a@b.com", "x" * 31):
+        r = client.post("/api/users/", headers=admin["headers"], json={
+            "nombre": "Ana", "usuario": malo, "password": "clave1234", "rol": "vendedor"})
+        assert r.status_code == 422, malo
+
+
+def test_usuarios_viejos_reciben_usuario_desde_el_email(client, db):
+    from app.utils.nombre_usuario import asignar_usuarios_faltantes
+    for email in ("Julián.Pérez@local.com", "julian.perez@otro.com", "yo@x.com"):
+        client.portal.call(db.usuarios.insert_one, {"nombre": "X", "email": email, "password": "x", "rol": "vendedor"})
+    client.portal.call(asignar_usuarios_faltantes, db)
+    client.portal.call(asignar_usuarios_faltantes, db)  # se puede correr de nuevo sin cambios
+    docs = client.portal.call(db.usuarios.find({"email": {"$exists": True}}).sort("_id", 1).to_list, None)
+    assert [d["usuario"] for d in docs] == ["julian.perez", "julian.perez2", "yousuario"]

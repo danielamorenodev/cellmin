@@ -28,6 +28,7 @@ export const MODULOS = [
     items: [
       { label: "Ventas", path: "/ventas", roles: ["administrador", "cajero", "vendedor"] },
       { label: "Caja", path: "/caja", roles: ["administrador", "cajero"] },
+      { label: "Lista de precios", path: "/precios", roles: ["administrador", "cajero", "vendedor"] },
     ],
   },
   {

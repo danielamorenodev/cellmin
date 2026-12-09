@@ -29,12 +29,12 @@ Usuarios que crea (todos con la misma contraseña, la que se indica al correrlo)
 
 | Rol | Usuario | Nombre |
 |---|---|---|
-| Administrador | admin@cellmin-demo.com | Marcela Ríos |
-| Cajero (Sucursal 1) | cajero1@cellmin-demo.com | Julián Pérez |
-| Cajero (Sucursal 2) | cajero2@cellmin-demo.com | Sofía Gómez |
-| Vendedor (Sucursal 1) | vendedor@cellmin-demo.com | Tomás Díaz |
-| Técnico | tecnico@cellmin-demo.com | Nicolás Herrera |
-| Depósito | deposito@cellmin-demo.com | Paula Ruiz |
+| Administrador | admin | Marcela Ríos |
+| Cajero (Sucursal 1) | cajero1 | Julián Pérez |
+| Cajero (Sucursal 2) | cajero2 | Sofía Gómez |
+| Vendedor (Sucursal 1) | vendedor | Tomás Díaz |
+| Técnico | tecnico | Nicolás Herrera |
+| Depósito | deposito | Paula Ruiz |
 
 IMEI de prueba válidos para escanear o tipear en una venta: `490154203237518`, `356938035643809`.
 

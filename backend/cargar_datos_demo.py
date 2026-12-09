@@ -27,13 +27,13 @@ from app.utils.cajas import dia_local
 from app.utils.auth import hash_password
 
 USUARIOS = [
-    # rol, email, nombre, sucursales
-    ("administrador", "admin@cellmin-demo.com", "Marcela Ríos", ["sucursal_1", "sucursal_2"]),
-    ("cajero", "cajero1@cellmin-demo.com", "Julián Pérez", ["sucursal_1"]),
-    ("cajero", "cajero2@cellmin-demo.com", "Sofía Gómez", ["sucursal_2"]),
-    ("vendedor", "vendedor@cellmin-demo.com", "Tomás Díaz", ["sucursal_1"]),
-    ("tecnico", "tecnico@cellmin-demo.com", "Nicolás Herrera", ["sucursal_1", "sucursal_2"]),
-    ("deposito", "deposito@cellmin-demo.com", "Paula Ruiz", ["sucursal_1", "sucursal_2"]),
+    # rol, usuario, nombre, sucursales
+    ("administrador", "admin", "Marcela Ríos", ["sucursal_1", "sucursal_2"]),
+    ("cajero", "cajero1", "Julián Pérez", ["sucursal_1"]),
+    ("cajero", "cajero2", "Sofía Gómez", ["sucursal_2"]),
+    ("vendedor", "vendedor", "Tomás Díaz", ["sucursal_1"]),
+    ("tecnico", "tecnico", "Nicolás Herrera", ["sucursal_1", "sucursal_2"]),
+    ("deposito", "deposito", "Paula Ruiz", ["sucursal_1", "sucursal_2"]),
 ]
 
 CATEGORIAS = ["Celulares", "Fundas", "Protectores de pantalla", "Cargadores y cables", "Audio"]
@@ -131,12 +131,12 @@ class Demo:
     async def crear_usuarios(self):
         for rol, email, nombre, sucursales in USUARIOS:
             await self.db.usuarios.insert_one({
-                "nombre": nombre, "email": email, "password": hash_password(self.clave), "rol": rol,
+                "nombre": nombre, "usuario": email, "password": hash_password(self.clave), "rol": rol,
                 "sucursales": sucursales, "activo": True, "fecha_creacion": datetime.utcnow(),
             })
 
     async def catalogo(self):
-        A = "admin@cellmin-demo.com"
+        A = "admin"
         cats = {}
         for c in CATEGORIAS:
             r = await self.api("POST", "/api/categories/", A, {"nombre": c})
@@ -173,23 +173,23 @@ class Demo:
 
     # ------------------------------------------------------------ operaciones
     async def dolar(self, valor):
-        await self.api("PUT", "/api/cotizacion/", "admin@cellmin-demo.com", {"valor": valor})
+        await self.api("PUT", "/api/cotizacion/", "admin", {"valor": valor})
 
     async def compra(self, sucursal, proveedor, items):
         pedido = [{"producto_id": self.ids[p], "variante_nombre": v, "nombre_producto": p, "cantidad": c,
                    "precio_unitario": costo, "subtotal": c * costo} for p, v, c, costo in items]
-        await self.api("POST", "/api/purchases/", "deposito@cellmin-demo.com", {
+        await self.api("POST", "/api/purchases/", "deposito", {
             "proveedor_id": self.ids[proveedor], "sucursal": sucursal, "items": pedido,
             "total": sum(i["subtotal"] for i in pedido), "numero_remito": f"0001-{self.rnd.randint(10000, 99999)}"})
 
     async def precio(self, nombre, variante=None):
-        p = await self.api("GET", f"/api/products/{self.ids[nombre]}", "admin@cellmin-demo.com")
+        p = await self.api("GET", f"/api/products/{self.ids[nombre]}", "admin")
         if variante:
             return next(v for v in p["variantes"] if v["nombre"] == variante)["precio_venta"]
         return p["precio_venta"]
 
     async def stock(self, nombre, variante, sucursal):
-        p = await self.api("GET", f"/api/products/{self.ids[nombre]}", "admin@cellmin-demo.com")
+        p = await self.api("GET", f"/api/products/{self.ids[nombre]}", "admin")
         item = next(v for v in p["variantes"] if v["nombre"] == variante) if variante else p
         return item["stock_sucursal"][sucursal]
 
@@ -239,7 +239,7 @@ class Demo:
         r = await self.api("POST", "/api/repairs/", quien, datos)
         return r.get("id") or r.get("_id")
 
-    async def estado(self, orden, *estados, quien="tecnico@cellmin-demo.com"):
+    async def estado(self, orden, *estados, quien="tecnico"):
         for e in estados:
             await self.api("PUT", f"/api/repairs/{orden}", quien, {"estado": e})
 
@@ -307,7 +307,7 @@ class Demo:
         await self.vaciar()
         await self.crear_usuarios()
         await self.catalogo()
-        C1, C2, V = "cajero1@cellmin-demo.com", "cajero2@cellmin-demo.com", "vendedor@cellmin-demo.com"
+        C1, C2, V = "cajero1", "cajero2", "vendedor"
         cl = self.clientes
         valor = dict(DOLAR)
         accesorios = [("Vidrio templado iPhone 13", None), ("Cargador 20 W USB-C", None), ("Cable USB-C a Lightning 1 m", None),
@@ -347,7 +347,7 @@ class Demo:
                                      ("pin", "4821"), sena=20000, estimada=-1)
                 await self.estado(o, "ingresada", "en_reparacion")
             if atras == 2:
-                await self.api("POST", "/api/stock/movimiento", "deposito@cellmin-demo.com", {
+                await self.api("POST", "/api/stock/movimiento", "deposito", {
                     "producto_id": self.ids["Funda silicona Samsung A15"], "variante_nombre": "Lila", "tipo": "ajuste",
                     "cantidad": 2, "sucursal": "sucursal_1", "motivo": "ajuste_manual", "notas": "Conteo semanal: una funda dañada"})
             if atras == 1:

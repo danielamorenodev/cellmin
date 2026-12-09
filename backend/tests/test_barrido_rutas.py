@@ -29,7 +29,7 @@ def test_ruta_sin_errores_internos(client, admin, metodo, path):
         url = _url(path, valor) if valor else path
         cuerpo = {} if metodo in ("POST", "PUT", "PATCH") else None
         if path == "/api/auth/login":
-            r = client.post(url, data={"username": "nadie@test.com", "password": "x"})
+            r = client.post(url, data={"username": "nadie", "password": "x"})
         else:
             r = client.request(metodo, url, headers=admin["headers"], json=cuerpo)
         assert r.status_code < 500, f"{metodo} {url} -> {r.status_code}: {r.text[:300]}"

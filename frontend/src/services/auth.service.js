@@ -1,9 +1,9 @@
 import api from "./api";
 
 export const authService = {
-  login: async (email, password) => {
+  login: async (usuario, password) => {
     const formData = new FormData();
-    formData.append("username", email);
+    formData.append("username", usuario);
     formData.append("password", password);
     const response = await api.post("/auth/login", formData, {
       headers: { "Content-Type": "multipart/form-data" },
@@ -24,7 +24,7 @@ export const authService = {
 
   // Recuperación de contraseña (el link llega al email de la empresa)
   estadoRecuperacion: async () => (await api.get("/auth/recuperar/estado")).data,
-  pedirRecuperacion: async (email) => (await api.post("/auth/recuperar", { email })).data,
+  pedirRecuperacion: async (usuario) => (await api.post("/auth/recuperar", { usuario })).data,
   verRecuperacion: async (codigo) => (await api.get(`/auth/recuperar/${encodeURIComponent(codigo)}`)).data,
   confirmarRecuperacion: async (codigo, nueva) =>
     (await api.post("/auth/recuperar/confirmar", { codigo, nueva })).data,

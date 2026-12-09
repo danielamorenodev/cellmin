@@ -108,7 +108,7 @@ Copiar `.env.example` como `.env` (en Windows: `copy .env.example .env`; en Linu
 | `ENTORNO` | `desarrollo` (con `produccion` se oculta la documentación de la API). |
 | `CORS_ORIGINS` | `http://localhost:5173` |
 
-Crear el primer administrador (pide nombre, email y contraseña) y levantar la API:
+Crear el primer administrador (pide nombre, nombre de usuario y contraseña) y levantar la API:
 
 ```bash
 python crear_admin.py

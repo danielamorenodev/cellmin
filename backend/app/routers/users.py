@@ -1,7 +1,7 @@
 from fastapi import APIRouter, HTTPException, Depends
 from app.database import get_db
 from app.models.user import UserCreate, UserUpdate, ROLES
-from app.routers.auth import filtro_email
+from app.utils.nombre_usuario import filtro_usuario
 from app.utils.auth import get_current_user, hash_password
 from app.utils.permissions import check_permission
 from bson import ObjectId
@@ -25,7 +25,7 @@ def format_user(user):
     return {
         "id": str(user["_id"]),
         "nombre": user["nombre"],
-        "email": user["email"],
+        "usuario": user.get("usuario", ""),
         "rol": user["rol"],
         "sucursales": user.get("sucursales", [user.get("sucursal", "sucursal_1")]),
         "activo": user.get("activo", True),
@@ -34,7 +34,7 @@ def format_user(user):
 
 @router.get("/personal")
 async def personal(current_user: dict = Depends(get_current_user)):
-    """Personal activo (nombre, rol y sucursales, sin email) para elegir el
+    """Personal activo (nombre, rol y sucursales) para elegir el
     vendedor de una venta u orden y el técnico que repara."""
     db = get_db()
     users = await db.usuarios.find({"activo": True}, {"nombre": 1, "rol": 1, "sucursales": 1, "sucursal": 1}).to_list(200)
@@ -57,14 +57,14 @@ async def create_user(user: UserCreate, current_user: dict = Depends(get_current
     check_permission(current_user["role"], "*")
     db = get_db()
     _validar_rol(user.rol)
-    existing = await db.usuarios.find_one({"email": filtro_email(user.email)})
+    existing = await db.usuarios.find_one({"usuario": filtro_usuario(user.usuario)})
     if existing:
-        raise HTTPException(status_code=400, detail="El email ya está registrado")
+        raise HTTPException(status_code=400, detail=f"El usuario «{user.usuario}» ya existe: elegí otro")
     if len(user.password) < 8:
         raise HTTPException(status_code=400, detail="La contraseña tiene que tener al menos 8 caracteres")
     new_user = {
         "nombre": user.nombre,
-        "email": user.email,
+        "usuario": user.usuario,
         "password": hash_password(user.password),
         "rol": user.rol,
         # Antes no se guardaban: todo usuario nuevo quedaba en la sucursal 1
@@ -82,7 +82,7 @@ async def create_user(user: UserCreate, current_user: dict = Depends(get_current
     rol=current_user["role"],
     accion="crear",
     modulo="usuarios",
-    descripcion=f"Usuario creado: {user.email} — Rol: {user.rol}"
+    descripcion=f"Usuario creado: {user.nombre} ({user.usuario}) — Rol: {user.rol}"
     )
 
     return format_user(new_user)
@@ -97,10 +97,10 @@ async def update_user(user_id: str, user: UserUpdate, current_user: dict = Depen
     if not actual:
         raise HTTPException(status_code=404, detail="Usuario no encontrado")
     _validar_rol(update_data.get("rol"))
-    if "email" in update_data:
-        repetido = await db.usuarios.find_one({"email": filtro_email(update_data["email"]), "_id": {"$ne": _id}})
+    if "usuario" in update_data:
+        repetido = await db.usuarios.find_one({"usuario": filtro_usuario(update_data["usuario"]), "_id": {"$ne": _id}})
         if repetido:
-            raise HTTPException(status_code=400, detail="El email ya está registrado")
+            raise HTTPException(status_code=400, detail=f"El usuario «{update_data['usuario']}» ya existe: elegí otro")
     # El administrador no puede quitarse a sí mismo el rol ni desactivarse
     if user_id == current_user["user_id"]:
         if update_data.get("rol", "administrador") != "administrador" or update_data.get("activo") is False:

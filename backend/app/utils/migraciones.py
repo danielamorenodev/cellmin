@@ -21,6 +21,8 @@ async def indices_actividad(db):
 
 async def aplicar_migraciones(db):
     await indices_actividad(db)
+    from app.utils.nombre_usuario import asignar_usuarios_faltantes
+    await asignar_usuarios_faltantes(db)
     from app.utils.tarjetas import crear_tarjetas_iniciales
     await aplanar_categorias(db)
     await crear_tarjetas_iniciales(db)
