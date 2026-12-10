@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { mensajeError, formatCurrency } from "../utils/helpers";
-import { Plus, Edit, Trash2, ToggleLeft, CreditCard, PlusCircle, X, Percent, Search } from "lucide-react";
+import { Plus, Edit, Trash2, ToggleLeft, CreditCard, PlusCircle, X, Percent, Search, ChevronDown, ChevronUp } from "lucide-react";
 import toast from "react-hot-toast";
 import { confirmar } from "../utils/confirmar";
 import { tarjetasService } from "../services/tarjetas.service";
@@ -17,8 +17,6 @@ import { REDONDEOS, invalidarConfigCobro } from "../utils/cobro";
 const CAMPO =
   "w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500";
 
-const textoPlan = (p) =>
-  `${p.cuotas === 1 ? "1 pago" : `${p.cuotas} cuotas`}${p.recargo > 0 ? ` +${p.recargo}%` : ""}`;
 
 function TarjetaModal({ tarjeta, onClose, onSave }) {
   const [form, setForm] = useState({
@@ -198,138 +196,254 @@ function TarjetaModal({ tarjeta, onClose, onSave }) {
   );
 }
 
-// Configuración → Medios de pago: tarjetas aceptadas y sus planes de cuotas
-// Descuento o recargo de cada medio (contado y dólares en billete) sobre el
-// precio de lista, y a cuánto se redondea lo cobrado. Se aplican al cobrar
-// ventas y reparaciones y se ven en Ventas → Lista de precios (el crédito usa
-// los planes de cada tarjeta).
-function AjustesMedios() {
-  const [guardados, setGuardados] = useState(null);
-  const [form, setForm] = useState(null); // { efectivo: { tipo, pct }, ..., redondeo }
+// Configuración → Medios de pago: redondeo, descuento o recargo de cada medio
+// (contado y dólares en billete) sobre el precio de lista, y tarjetas con sus
+// planes de cuotas.
+
+const aTipo = (v) => ({ tipo: v < 0 ? "descuento" : v > 0 ? "recargo" : "ninguno", pct: Math.abs(Number(v) || 0) });
+const desdeTipo = (f) => (f.tipo === "ninguno" ? 0 : (f.tipo === "descuento" ? -1 : 1) * (Number(f.pct) || 0));
+const textoRedondeo = (r) => (r ? `A los ${formatCurrency(r).replace(",00", "")} más cercanos` : "Sin redondeo (con centavos)");
+
+// Ejemplo de un medio: lista $ 99.990 (o US$ 100) con su ajuste y el redondeo
+function ejemplo(medio, pct, redondeo) {
+  if (medio === "usd") {
+    const v = 100 * (1 + pct / 100);
+    return { lista: "US$ 100", final: `US$ ${v.toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` };
+  }
+  let v = 99990 * (1 + pct / 100);
+  if (pct && redondeo) v = Math.floor(v / redondeo + 0.5) * redondeo;
+  return { lista: formatCurrency(99990), final: formatCurrency(v) };
+}
+
+function EtiquetaAjuste({ pct }) {
+  if (!pct) return <span className="px-2 py-1 rounded-lg text-xs font-medium bg-gray-100 text-gray-600">Sin ajuste</span>;
+  return (
+    <span
+      className={`px-2 py-1 rounded-lg text-xs font-medium ${pct < 0 ? "bg-green-100 text-green-700" : "bg-orange-100 text-orange-700"}`}
+    >
+      {pct < 0 ? "Descuento" : "Recargo"} {Math.abs(pct).toLocaleString("es-AR")} %
+    </span>
+  );
+}
+
+// Ventana para editar el ajuste de un medio
+function AjusteModal({ medio, valor, onClose, onSave }) {
+  const [form, setForm] = useState(aTipo(valor));
   const [guardando, setGuardando] = useState(false);
-
-  const aForm = (a) => ({
-    ...Object.fromEntries(
-      MEDIOS_CONTADO.map((m) => {
-        const v = Number(a[m.id]) || 0;
-        return [m.id, { tipo: v < 0 ? "descuento" : v > 0 ? "recargo" : "ninguno", pct: Math.abs(v) }];
-      }),
-    ),
-    redondeo: a.redondeo ?? 10,
-  });
-  useEffect(() => {
-    preciosService
-      .getAjustes()
-      .then((a) => {
-        setGuardados(a);
-        setForm(aForm(a));
-      })
-      .catch(() => toast.error("Error al cargar los descuentos por medio de pago"));
-  }, []);
-
-  if (!form) return null;
-  const valor = (f) => (f.tipo === "ninguno" ? 0 : (f.tipo === "descuento" ? -1 : 1) * (Number(f.pct) || 0));
-  const datos = { ...Object.fromEntries(MEDIOS_CONTADO.map((m) => [m.id, valor(form[m.id])])), redondeo: Number(form.redondeo) };
-  const cambio =
-    MEDIOS_CONTADO.some((m) => datos[m.id] !== (Number(guardados[m.id]) || 0)) || datos.redondeo !== guardados.redondeo;
-  const redondeoEj = (n, pct) => (pct && datos.redondeo ? Math.floor(n / datos.redondeo + 0.5) * datos.redondeo : n);
-  const cambiar = (id, cambios) => setForm({ ...form, [id]: { ...form[id], ...cambios } });
-
-  const guardar = async () => {
-    for (const m of MEDIOS_CONTADO) {
-      const f = form[m.id];
-      if (f.tipo !== "ninguno" && !(Number(f.pct) > 0)) return toast.error(`Indicá el % de ${f.tipo} de ${m.label.toLowerCase()}`);
-      if (f.tipo === "descuento" && Number(f.pct) > 90) return toast.error("El descuento no puede pasar del 90 %");
-      if (f.tipo === "recargo" && Number(f.pct) > 300) return toast.error("El recargo no puede pasar del 300 %");
-    }
+  const guardar = async (e) => {
+    e.preventDefault();
+    if (form.tipo !== "ninguno" && !(Number(form.pct) > 0)) return toast.error(`Indicá el % de ${form.tipo}`);
+    if (form.tipo === "descuento" && Number(form.pct) > 90) return toast.error("El descuento no puede pasar del 90 %");
+    if (form.tipo === "recargo" && Number(form.pct) > 300) return toast.error("El recargo no puede pasar del 300 %");
     setGuardando(true);
     try {
-      const a = await preciosService.guardarAjustes(datos);
-      setGuardados(a);
-      setForm(aForm(a));
-      invalidarConfigCobro();
-      toast.success("Descuentos guardados: ya se aplican al cobrar y en la lista de precios");
-    } catch (error) {
-      toast.error(mensajeError(error, "No se pudieron guardar los descuentos"));
+      await onSave(desdeTipo(form));
     } finally {
       setGuardando(false);
     }
   };
+  return (
+    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+      <div className="bg-white rounded-2xl w-full max-w-sm shadow-xl" role="dialog" aria-labelledby="titulo-ajuste">
+        <div className="flex items-center justify-between p-6 border-b border-gray-100">
+          <h2 id="titulo-ajuste" className="text-lg font-semibold text-gray-800">
+            {medio.label}
+          </h2>
+          <button data-cerrar type="button" onClick={onClose} aria-label="Cerrar" className="text-gray-500 hover:text-gray-600">
+            <X size={20} />
+          </button>
+        </div>
+        <form onSubmit={guardar} className="p-6 space-y-4">
+          <div>
+            <label htmlFor="ajuste-tipo" className="block text-sm font-medium text-gray-700 mb-1">
+              Ajuste sobre el precio de lista
+            </label>
+            <select
+              id="ajuste-tipo"
+              value={form.tipo}
+              onChange={(e) => setForm({ ...form, tipo: e.target.value })}
+              className={CAMPO}
+            >
+              <option value="ninguno">Sin ajuste</option>
+              <option value="descuento">Descuento</option>
+              <option value="recargo">Recargo</option>
+            </select>
+          </div>
+          {form.tipo !== "ninguno" && (
+            <div>
+              <label htmlFor="ajuste-pct" className="block text-sm font-medium text-gray-700 mb-1">
+                Porcentaje de {form.tipo}
+              </label>
+              <div className="relative">
+                <InputNumero
+                  id="ajuste-pct"
+                  value={form.pct}
+                  onChange={(v) => setForm({ ...form, pct: v === "" ? "" : v })}
+                  className={`${CAMPO} pr-8 text-right`}
+                />
+                <span className="absolute right-3 top-1/2 -translate-y-1/2 text-sm text-gray-500">%</span>
+              </div>
+            </div>
+          )}
+          <div className="flex gap-3 pt-2">
+            <button
+              data-cerrar
+              type="button"
+              onClick={onClose}
+              className="flex-1 py-2 border border-gray-300 text-gray-700 rounded-xl text-sm hover:bg-gray-50"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              disabled={guardando}
+              className="flex-1 py-2 bg-blue-600 text-white rounded-xl text-sm hover:bg-blue-700 disabled:opacity-50"
+            >
+              {guardando ? "Guardando..." : "Guardar"}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+function AjustesMedios() {
+  const [ajustes, setAjustes] = useState(null); // { efectivo, transferencia, debito, usd, redondeo }
+  const [editando, setEditando] = useState(null); // medio
+  const [redondeo, setRedondeo] = useState(10);
+
+  useEffect(() => {
+    preciosService
+      .getAjustes()
+      .then((a) => {
+        setAjustes(a);
+        setRedondeo(a.redondeo);
+      })
+      .catch(() => toast.error("Error al cargar los descuentos por medio de pago"));
+  }, []);
+
+  // El servidor guarda todo junto: se manda lo actual con el cambio
+  const guardar = async (cambios, mensaje) => {
+    try {
+      const a = await preciosService.guardarAjustes({ ...ajustes, ...cambios });
+      setAjustes(a);
+      setRedondeo(a.redondeo);
+      invalidarConfigCobro();
+      toast.success(mensaje);
+      return true;
+    } catch (error) {
+      toast.error(mensajeError(error, "No se pudo guardar"));
+      return false;
+    }
+  };
+
+  if (!ajustes) return null;
 
   return (
-    <section className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 space-y-4" aria-labelledby="titulo-ajustes">
-      <div>
-        <h2 id="titulo-ajustes" className="font-semibold text-gray-800 flex items-center gap-2">
-          <Percent size={18} className="text-blue-600" /> Descuentos y recargos por medio de pago
-        </h2>
+    <>
+      {/* Redondeo */}
+      <section className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5" aria-labelledby="titulo-redondeo">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 id="titulo-redondeo" className="font-semibold text-gray-800">
+              Redondeo
+            </h2>
+            <p className="text-sm text-gray-500">Lo que se cobra con descuento o recargo, en pesos.</p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              value={redondeo}
+              onChange={(e) => setRedondeo(Number(e.target.value))}
+              aria-label="Redondeo"
+              className="px-3 py-2 border border-gray-300 rounded-xl text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+            >
+              {REDONDEOS.map((r) => (
+                <option key={r} value={r}>
+                  {textoRedondeo(r)}
+                </option>
+              ))}
+            </select>
+            {redondeo !== ajustes.redondeo && (
+              <button
+                type="button"
+                onClick={() => guardar({ redondeo }, `Redondeo: ${textoRedondeo(redondeo).toLowerCase()}`)}
+                className="px-4 py-2 bg-blue-600 text-white rounded-xl hover:bg-blue-700 text-sm font-medium"
+              >
+                Guardar
+              </button>
+            )}
+          </div>
+        </div>
+      </section>
 
+      {/* Descuentos y recargos: listado */}
+      <h2 className="font-semibold text-gray-800 flex items-center gap-2">
+        <Percent size={18} className="text-blue-600" /> Descuentos y recargos por medio de pago
+      </h2>
+      <div className="hidden lg:block bg-white rounded-2xl shadow-sm border border-gray-100 overflow-x-auto">
+        <table className="w-full">
+          <thead className="bg-gray-50 border-b border-gray-100">
+            <tr>
+              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Medio de pago</th>
+              <th className="px-6 py-3 text-xs font-medium text-gray-500 uppercase">Ajuste</th>
+              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Ejemplo</th>
+              <th className="px-6 py-3 text-xs font-medium text-gray-500 uppercase">Acciones</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-gray-50">
+            {MEDIOS_CONTADO.map((m) => {
+              const ej = ejemplo(m.id, ajustes[m.id], ajustes.redondeo);
+              return (
+                <tr key={m.id} className="hover:bg-gray-50 transition-[background-color]">
+                  <td className="px-6 py-4 font-medium text-gray-800">{m.label}</td>
+                  <td className="col-centro px-6 py-4">
+                    <EtiquetaAjuste pct={ajustes[m.id]} />
+                  </td>
+                  <td className="px-6 py-4 text-sm text-gray-600">
+                    {ej.lista} → <span className="font-medium text-gray-800">{ej.final}</span>
+                  </td>
+                  <td className="col-acc px-6 py-4">
+                    <MenuAcciones acciones={[{ label: "Editar", icono: <Edit size={14} />, onClick: () => setEditando(m) }]} />
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
       </div>
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="lg:hidden grid gap-3 sm:grid-cols-2">
         {MEDIOS_CONTADO.map((m) => {
-          const f = form[m.id];
-          const ej = m.id === "usd" ? 100 * (1 + valor(f) / 100) : redondeoEj(99990 * (1 + valor(f) / 100), valor(f));
+          const ej = ejemplo(m.id, ajustes[m.id], ajustes.redondeo);
           return (
-            <div key={m.id} className="rounded-xl border border-gray-200 p-3 space-y-2">
-              <p className="text-sm font-medium text-gray-700">{m.label}</p>
-              <div className="flex gap-2">
-                <select
-                  value={f.tipo}
-                  onChange={(e) => cambiar(m.id, { tipo: e.target.value })}
-                  aria-label={`Ajuste de ${m.label.toLowerCase()}`}
-                  className={`${CAMPO} flex-1`}
-                >
-                  <option value="ninguno">Sin ajuste</option>
-                  <option value="descuento">Descuento</option>
-                  <option value="recargo">Recargo</option>
-                </select>
-                {f.tipo !== "ninguno" && (
-                  <div className="relative w-24">
-                    <InputNumero
-                      value={f.pct}
-                      onChange={(v) => cambiar(m.id, { pct: v === "" ? "" : v })}
-                      aria-label={`Porcentaje de ${f.tipo} de ${m.label.toLowerCase()}`}
-                      className={`${CAMPO} pr-7 text-right`}
-                    />
-                    <span className="absolute right-3 top-1/2 -translate-y-1/2 text-sm text-gray-500">%</span>
-                  </div>
-                )}
+            <div key={m.id} className="bg-white rounded-2xl p-4 shadow-sm border border-gray-100">
+              <div className="flex items-center justify-between mb-2">
+                <p className="font-medium text-gray-800">{m.label}</p>
+                <MenuAcciones acciones={[{ label: "Editar", icono: <Edit size={14} />, onClick: () => setEditando(m) }]} />
               </div>
-              <p className="text-xs text-gray-500">
-                Ej.: lista {m.id === "usd" ? "US$ 100" : formatCurrency(99990)} →{" "}
-                <strong className="text-gray-700">{m.id === "usd" ? `US$ ${ej.toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : formatCurrency(ej)}</strong>
-                {textoAjuste(valor(f)) && ` (${textoAjuste(valor(f))})`}
-              </p>
+              <div className="flex items-center gap-2 flex-wrap">
+                <EtiquetaAjuste pct={ajustes[m.id]} />
+                <span className="text-xs text-gray-500">
+                  {ej.lista} → {ej.final}
+                </span>
+              </div>
             </div>
           );
         })}
       </div>
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <label className="text-sm text-gray-700">
-          <span className="block font-medium mb-1">Redondeo de lo cobrado con descuento o recargo</span>
-          <select
-            value={form.redondeo}
-            onChange={(e) => setForm({ ...form, redondeo: Number(e.target.value) })}
-            aria-label="Redondeo"
-            className={CAMPO}
-          >
-            {REDONDEOS.map((r) => (
-              <option key={r} value={r}>
-                {r ? `A los ${formatCurrency(r).replace(",00", "")} más cercanos` : "Sin redondeo (con centavos)"}
-              </option>
-            ))}
-          </select>
-          <span className="block text-xs text-gray-500 mt-1">Solo en pesos; los dólares van con centavos.</span>
-        </label>
-        <button
-          type="button"
-          onClick={guardar}
-          disabled={!cambio || guardando}
-          className="px-4 py-2 bg-blue-600 text-white rounded-xl hover:bg-blue-700 disabled:opacity-50 text-sm font-medium"
-        >
-          {guardando ? "Guardando..." : "Guardar descuentos"}
-        </button>
-      </div>
-    </section>
+
+      {editando && (
+        <AjusteModal
+          medio={editando}
+          valor={ajustes[editando.id]}
+          onClose={() => setEditando(null)}
+          onSave={async (v) => {
+            const pct = textoAjuste(v);
+            if (await guardar({ [editando.id]: v }, `${editando.label}: ${pct ? pct : "sin ajuste"}`)) setEditando(null);
+          }}
+        />
+      )}
+    </>
   );
 }
 
@@ -349,18 +463,47 @@ function Tipos({ t }) {
   );
 }
 
-function Planes({ t }) {
-  if (!t.credito) return <span className="text-sm text-gray-500">—</span>;
+// En el listado, solo un resumen: "3 planes · hasta 6 cuotas"
+function resumenPlanes(t) {
+  if (!t.credito) return "—";
+  const n = t.planes.length;
+  const max = Math.max(...t.planes.map((p) => p.cuotas));
+  return `${n} ${n === 1 ? "plan" : "planes"}${max > 1 ? ` · hasta ${max} cuotas` : ""}`;
+}
+
+// Al desplegar una tarjeta: todos sus planes
+function DetallePlanes({ t, onEditar }) {
   return (
-    <div className="flex flex-wrap gap-1.5">
-      {t.planes.map((p) => (
-        <span
-          key={p.cuotas}
-          className={`px-2 py-0.5 rounded-md text-xs ${p.recargo > 0 ? "bg-orange-50 text-orange-700" : "bg-gray-100 text-gray-600"}`}
-        >
-          {textoPlan(p)}
-        </span>
-      ))}
+    <div className="space-y-3">
+      {t.credito ? (
+        <table className="w-full max-w-md text-sm">
+          <thead>
+            <tr className="text-xs text-gray-500 uppercase">
+              <th className="celda-sub text-left font-medium pb-1">Plan</th>
+              <th className="celda-sub text-right font-medium pb-1">Recargo</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-gray-100">
+            {t.planes.map((p) => (
+              <tr key={p.cuotas}>
+                <td className="celda-sub py-1.5 text-gray-700">{p.cuotas === 1 ? "1 pago" : `${p.cuotas} cuotas`}</td>
+                <td className="celda-sub py-1.5 text-right">
+                  {p.recargo > 0 ? (
+                    <span className="text-orange-700 font-medium">+{p.recargo} %</span>
+                  ) : (
+                    <span className="text-gray-500">Sin interés</span>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : (
+        <p className="text-sm text-gray-500">Solo débito: no tiene planes de cuotas.</p>
+      )}
+      <button type="button" onClick={onEditar} className="inline-flex items-center gap-1 text-sm text-blue-600 hover:underline">
+        <Edit size={14} /> {t.credito ? "Editar planes" : "Editar tarjeta"}
+      </button>
     </div>
   );
 }
@@ -378,6 +521,14 @@ function Estado({ activo }) {
 export default function MediosPago() {
   const [tarjetas, setTarjetas] = useState([]);
   const [filtros, setFiltros] = useState({ busqueda: "", tipo: "", estado: "" });
+  const [abiertas, setAbiertas] = useState(() => new Set());
+  const alternarAbierta = (id) =>
+    setAbiertas((prev) => {
+      const nuevo = new Set(prev);
+      if (nuevo.has(id)) nuevo.delete(id);
+      else nuevo.add(id);
+      return nuevo;
+    });
   const filtradas = tarjetas.filter(
     (t) =>
       (!filtros.busqueda || t.nombre.toLowerCase().includes(filtros.busqueda.trim().toLowerCase())) &&
@@ -509,16 +660,26 @@ export default function MediosPago() {
                 <tr>
                   <ThOrdenable campo="nombre" tabla={tabla} className="px-6 py-3">Tarjeta</ThOrdenable>
                   <ThOrdenable campo="tipo" tabla={tabla} className="px-6 py-3">Tipo</ThOrdenable>
-                  <ThOrdenable campo="planes" tabla={tabla} className="px-6 py-3">Planes de cuotas</ThOrdenable>
+                  <ThOrdenable campo="planes" tabla={tabla} className="px-6 py-3">Planes</ThOrdenable>
                   <ThOrdenable campo="estado" tabla={tabla} className="px-6 py-3">Estado</ThOrdenable>
                   <th className="px-6 py-3 text-xs font-medium text-gray-500 uppercase">Acciones</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-50">
                 {tabla.filas.map((t) => (
-                  <tr key={t.id} className="hover:bg-gray-50 transition-[background-color]">
+                  <Fragment key={t.id}>
+                  <tr className="hover:bg-gray-50 transition-[background-color]">
                     <td className="px-6 py-4">
                       <div className="flex items-center gap-3">
+                        <button
+                          type="button"
+                          onClick={() => alternarAbierta(t.id)}
+                          aria-expanded={abiertas.has(t.id)}
+                          aria-label={`${abiertas.has(t.id) ? "Ocultar" : "Ver"} planes de ${t.nombre}`}
+                          className="p-1 text-gray-500 hover:text-gray-700"
+                        >
+                          {abiertas.has(t.id) ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+                        </button>
                         <div className="w-9 h-9 bg-blue-100 rounded-full flex items-center justify-center text-blue-600">
                           <CreditCard size={16} />
                         </div>
@@ -533,9 +694,7 @@ export default function MediosPago() {
                     <td className="px-6 py-4">
                       <Tipos t={t} />
                     </td>
-                    <td className="px-6 py-4">
-                      <Planes t={t} />
-                    </td>
+                    <td className="px-6 py-4 text-sm text-gray-600 whitespace-nowrap">{resumenPlanes(t)}</td>
                     <td className="col-centro px-6 py-4">
                       <Estado activo={t.activo} />
                     </td>
@@ -543,6 +702,16 @@ export default function MediosPago() {
                       <MenuAcciones acciones={acciones(t)} />
                     </td>
                   </tr>
+                  {abiertas.has(t.id) && (
+                    <tr className="bg-gray-50/60">
+                      <td colSpan={5} className="py-4">
+                        <div className="ml-[4.5rem]">
+                          <DetallePlanes t={t} onEditar={() => setModal(t)} />
+                        </div>
+                      </td>
+                    </tr>
+                  )}
+                  </Fragment>
                 ))}
               </tbody>
             </table>
@@ -566,11 +735,25 @@ export default function MediosPago() {
                   </div>
                   <MenuAcciones acciones={acciones(t)} />
                 </div>
-                <div className="flex items-center gap-2 flex-wrap mb-2">
+                <div className="flex items-center gap-2 flex-wrap">
                   <Tipos t={t} />
                   <Estado activo={t.activo} />
+                  <span className="text-xs text-gray-500">{resumenPlanes(t)}</span>
                 </div>
-                <Planes t={t} />
+                <button
+                  type="button"
+                  onClick={() => alternarAbierta(t.id)}
+                  aria-expanded={abiertas.has(t.id)}
+                  className="mt-3 inline-flex items-center gap-1 text-sm text-blue-600"
+                >
+                  {abiertas.has(t.id) ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+                  {abiertas.has(t.id) ? "Ocultar planes" : "Ver planes"}
+                </button>
+                {abiertas.has(t.id) && (
+                  <div className="mt-3 pt-3 border-t border-gray-100">
+                    <DetallePlanes t={t} onEditar={() => setModal(t)} />
+                  </div>
+                )}
               </div>
             ))}
           </div>

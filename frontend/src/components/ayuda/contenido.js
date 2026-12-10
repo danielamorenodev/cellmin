@@ -587,9 +587,9 @@ export const GUIAS = [
     "bloques": [
       {
         "pasos": [
-          "En **Configuración → Medios de pago** están las tarjetas que acepta el local. Con **Nueva tarjeta** agregás otra.",
-          "En cada tarjeta marcá si se acepta como débito, crédito o ambos y cargá los planes de cuotas con su recargo (por ejemplo, 3 cuotas +10 %). 1 pago siempre está disponible.",
-          "Para dejar de aceptar una tarjeta, desactivala: los cobros anteriores no cambian."
+          "En **Configuración → Medios de pago**, abajo, está el listado de **Tarjetas y planes de cuotas**: nombre, tipo (débito, crédito o ambos), cuántos planes tiene y estado. Se puede buscar y filtrar por tipo o estado. Con **Nueva Tarjeta** agregás otra.",
+          "Tocá la flecha a la izquierda de una tarjeta (en el celular, **Ver planes**) para ver todos sus planes con su recargo; desde ahí, **Editar planes** abre la tarjeta para cambiarlos (por ejemplo, 3 cuotas +10 %). 1 pago siempre está disponible.",
+          "Para dejar de aceptar una tarjeta, en sus acciones (⋮) elegí **Desactivar**: no se puede elegir al cobrar y los cobros anteriores no cambian. Con **Activar** vuelve a estar disponible."
         ]
       }
     ]
@@ -605,8 +605,8 @@ export const GUIAS = [
     "bloques": [
       {
         "pasos": [
-          "En **Configuración → Medios de pago**, arriba, en **Descuentos y recargos por medio de pago**, elegí para **efectivo**, **transferencia**, **débito** y **dólares (billete)** si tienen **Descuento**, **Recargo** o **Sin ajuste**, y el %. Debajo de cada uno ves un ejemplo.",
-          "Elegí el **redondeo** de lo que se cobra con descuento o recargo: a los $ 10, $ 100 o $ 1.000 más cercanos, o sin redondeo. Solo en pesos (los dólares van con centavos).",
+          "En **Configuración → Medios de pago**, arriba, elegí el **Redondeo** de lo que se cobra con descuento o recargo (a los $ 10, $ 100 o $ 1.000 más cercanos, o sin redondeo) y presioná **Guardar**. Solo en pesos: los dólares van con centavos.",
+          "Debajo está el listado de **Descuentos y recargos por medio de pago**: efectivo, transferencia, débito y dólares (billete), con su ajuste y un ejemplo. Para cambiar uno, en sus acciones (⋮) elegí **Editar**, indicá **Descuento**, **Recargo** o **Sin ajuste** y el %, y guardá.",
           "Presioná **Guardar descuentos**: se aplican solos al cobrar **ventas y reparaciones** (en un pago mixto, cada medio sobre la parte que paga) y la **Lista de precios** se actualiza. El crédito usa el recargo de cada plan de cuotas de las tarjetas.",
           "Si un producto no lleva descuento (por ejemplo, está en oferta), en su ficha marcá **No aplica descuento por medio de pago**: se cobra a precio de lista con cualquier medio (los recargos sí se aplican).",
           "Cada cambio queda en el Registro de actividad (quién, cuándo y de cuánto a cuánto)."
