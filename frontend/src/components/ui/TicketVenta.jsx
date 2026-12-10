@@ -84,7 +84,7 @@ export default function TicketVenta({ venta, cliente }) {
           venta.descuento > 0
             ? `
           <div class="row">
-            <span>Descuento:</span>
+            <span>Desc. medio de pago:</span>
             <span>- ${formatCurrency(venta.descuento)}</span>
           </div>
         `
@@ -158,7 +158,7 @@ export default function TicketVenta({ venta, cliente }) {
         ))}
         {venta.descuento > 0 && (
           <div className="flex justify-between text-sm text-red-600">
-            <span>Descuento</span>
+            <span>Descuento por medio de pago</span>
             <span>- {formatCurrency(venta.descuento)}</span>
           </div>
         )}

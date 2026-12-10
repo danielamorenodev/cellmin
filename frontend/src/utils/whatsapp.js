@@ -1,4 +1,5 @@
 import { formatCurrency, formatDateTime, formatUSD, METODOS_PAGO, textoTarjeta } from "./helpers";
+import { resumenPagosOrden } from "./cobro";
 import { pagosDeDevolucion, textoPagos } from "./devoluciones";
 
 // Datos de cada local para el mensaje (los mismos de la orden impresa)
@@ -71,8 +72,9 @@ export function mensajeTicket(venta, cliente) {
     lineas.push(`• ${it.nombre_producto} x${it.cantidad}: ${formatCurrency(it.subtotal)}`);
     for (const imei of it.imeis || []) lineas.push(`   IMEI ${imei}`);
   }
-  if (venta.descuento > 0) lineas.push(`Descuento: −${formatCurrency(venta.descuento)}`);
-  if (venta.interes > 0) lineas.push(`Recargo: ${formatCurrency(venta.interes)}`);
+  if (venta.descuento > 0) lineas.push(`Descuento por medio de pago: −${formatCurrency(venta.descuento)}`);
+  if (venta.interes > 0) lineas.push(`Recargo por medio de pago: +${formatCurrency(venta.interes)}`);
+  if (venta.recargo_tarjeta > 0) lineas.push(`Recargo de la tarjeta: +${formatCurrency(venta.recargo_tarjeta)}`);
   lineas.push(`*Total: ${formatCurrency(venta.total)}*`);
   const pago = textoPago(venta);
   if (pago) lineas.push(`Medio de pago: ${pago}`);
@@ -100,7 +102,9 @@ export function mensajeOrden(r, cliente) {
     for (const t of tipos) lineas.push(`• ${t.nombre}: ${formatCurrency(t.precio)}`);
     lineas.push(`*Total: ${formatCurrency(r.precio_total)}*`);
     if (r.total_pagado > 0) {
-      lineas.push(`Pagado: ${formatCurrency(r.total_pagado)}`);
+      const { pagado, ajuste } = resumenPagosOrden(r);
+      if (ajuste) lineas.push(`${ajuste < 0 ? "Descuento" : "Recargo"} por medio de pago: ${ajuste < 0 ? "−" : "+"}${formatCurrency(Math.abs(ajuste))}`);
+      lineas.push(`Pagado: ${formatCurrency(pagado)}`);
       lineas.push(`*Saldo: ${formatCurrency(r.saldo_pendiente)}*`);
     }
   } else {

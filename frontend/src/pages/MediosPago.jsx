@@ -10,7 +10,8 @@ import EncabezadoPagina from "../components/ui/EncabezadoPagina";
 import Paginacion from "../components/ui/Paginacion";
 import { useTabla } from "../hooks/useTabla";
 import { preciosService } from "../services/precios.service";
-import { MEDIOS_CONTADO, textoAjuste } from "../utils/listaPrecios";
+import { MEDIOS_CONFIG as MEDIOS_CONTADO, textoAjuste } from "../utils/listaPrecios";
+import { REDONDEOS, invalidarConfigCobro } from "../utils/cobro";
 
 const CAMPO =
   "w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500";
@@ -197,20 +198,24 @@ function TarjetaModal({ tarjeta, onClose, onSave }) {
 }
 
 // Configuración → Medios de pago: tarjetas aceptadas y sus planes de cuotas
-// Descuento o recargo de cada medio de contado, sobre el precio de lista.
-// Se ven en Ventas → Lista de precios (el crédito usa los planes de cada tarjeta).
+// Descuento o recargo de cada medio (contado y dólares en billete) sobre el
+// precio de lista, y a cuánto se redondea lo cobrado. Se aplican al cobrar
+// ventas y reparaciones y se ven en Ventas → Lista de precios (el crédito usa
+// los planes de cada tarjeta).
 function AjustesMedios() {
   const [guardados, setGuardados] = useState(null);
-  const [form, setForm] = useState(null); // { efectivo: { tipo, pct }, ... }
+  const [form, setForm] = useState(null); // { efectivo: { tipo, pct }, ..., redondeo }
   const [guardando, setGuardando] = useState(false);
 
-  const aForm = (a) =>
-    Object.fromEntries(
+  const aForm = (a) => ({
+    ...Object.fromEntries(
       MEDIOS_CONTADO.map((m) => {
         const v = Number(a[m.id]) || 0;
         return [m.id, { tipo: v < 0 ? "descuento" : v > 0 ? "recargo" : "ninguno", pct: Math.abs(v) }];
       }),
-    );
+    ),
+    redondeo: a.redondeo ?? 10,
+  });
   useEffect(() => {
     preciosService
       .getAjustes()
@@ -223,8 +228,10 @@ function AjustesMedios() {
 
   if (!form) return null;
   const valor = (f) => (f.tipo === "ninguno" ? 0 : (f.tipo === "descuento" ? -1 : 1) * (Number(f.pct) || 0));
-  const datos = Object.fromEntries(MEDIOS_CONTADO.map((m) => [m.id, valor(form[m.id])]));
-  const cambio = MEDIOS_CONTADO.some((m) => datos[m.id] !== (Number(guardados[m.id]) || 0));
+  const datos = { ...Object.fromEntries(MEDIOS_CONTADO.map((m) => [m.id, valor(form[m.id])])), redondeo: Number(form.redondeo) };
+  const cambio =
+    MEDIOS_CONTADO.some((m) => datos[m.id] !== (Number(guardados[m.id]) || 0)) || datos.redondeo !== guardados.redondeo;
+  const redondeoEj = (n, pct) => (pct && datos.redondeo ? Math.floor(n / datos.redondeo + 0.5) * datos.redondeo : n);
   const cambiar = (id, cambios) => setForm({ ...form, [id]: { ...form[id], ...cambios } });
 
   const guardar = async () => {
@@ -239,7 +246,8 @@ function AjustesMedios() {
       const a = await preciosService.guardarAjustes(datos);
       setGuardados(a);
       setForm(aForm(a));
-      toast.success("Descuentos guardados: la lista de precios ya los usa");
+      invalidarConfigCobro();
+      toast.success("Descuentos guardados: ya se aplican al cobrar y en la lista de precios");
     } catch (error) {
       toast.error(mensajeError(error, "No se pudieron guardar los descuentos"));
     } finally {
@@ -254,14 +262,15 @@ function AjustesMedios() {
           <Percent size={18} className="text-blue-600" /> Descuentos y recargos por medio de pago
         </h2>
         <p className="text-sm text-gray-500 mt-0.5">
-          Se aplican sobre el precio de lista en <strong>Ventas → Lista de precios</strong>. El crédito usa el recargo de cada
-          plan de cuotas de las tarjetas (abajo).
+          Se aplican solos al cobrar ventas y reparaciones, sobre el precio de lista (en un pago mixto, cada medio sobre la
+          parte que paga), y se ven en <strong>Ventas → Lista de precios</strong>. El crédito usa el recargo de cada plan de
+          cuotas de las tarjetas (abajo). Los productos marcados «No aplica descuento por medio de pago» no llevan descuento.
         </p>
       </div>
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {MEDIOS_CONTADO.map((m) => {
           const f = form[m.id];
-          const ej = 100000 * (1 + valor(f) / 100);
+          const ej = m.id === "usd" ? 100 * (1 + valor(f) / 100) : redondeoEj(99990 * (1 + valor(f) / 100), valor(f));
           return (
             <div key={m.id} className="rounded-xl border border-gray-200 p-3 space-y-2">
               <p className="text-sm font-medium text-gray-700">{m.label}</p>
@@ -289,14 +298,31 @@ function AjustesMedios() {
                 )}
               </div>
               <p className="text-xs text-gray-500">
-                Ej.: lista {formatCurrency(100000)} → <strong className="text-gray-700">{formatCurrency(ej)}</strong>
+                Ej.: lista {m.id === "usd" ? "US$ 100" : formatCurrency(99990)} →{" "}
+                <strong className="text-gray-700">{m.id === "usd" ? `US$ ${ej.toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : formatCurrency(ej)}</strong>
                 {textoAjuste(valor(f)) && ` (${textoAjuste(valor(f))})`}
               </p>
             </div>
           );
         })}
       </div>
-      <div className="flex justify-end">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <label className="text-sm text-gray-700">
+          <span className="block font-medium mb-1">Redondeo de lo cobrado con descuento o recargo</span>
+          <select
+            value={form.redondeo}
+            onChange={(e) => setForm({ ...form, redondeo: Number(e.target.value) })}
+            aria-label="Redondeo"
+            className={CAMPO}
+          >
+            {REDONDEOS.map((r) => (
+              <option key={r} value={r}>
+                {r ? `A los ${formatCurrency(r).replace(",00", "")} más cercanos` : "Sin redondeo (con centavos)"}
+              </option>
+            ))}
+          </select>
+          <span className="block text-xs text-gray-500 mt-1">Solo en pesos; los dólares van con centavos.</span>
+        </label>
         <button
           type="button"
           onClick={guardar}

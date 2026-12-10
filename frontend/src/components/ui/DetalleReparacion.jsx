@@ -1,4 +1,5 @@
 import PatronBloqueo from "./PatronBloqueo";
+import { resumenPagosOrden } from "../../utils/cobro";
 import {
   ESTADOS_REP,
   formatCurrency,
@@ -164,9 +165,18 @@ export default function DetalleReparacion({ reparacion, cliente }) {
               </div>
             ))
           )}
+{resumenPagosOrden(reparacion).ajuste !== 0 && (
+            <div className="flex justify-between text-sm text-gray-600 mt-2">
+              <span>{resumenPagosOrden(reparacion).ajuste < 0 ? "Descuento" : "Recargo"} por medio de pago</span>
+              <span>
+                {resumenPagosOrden(reparacion).ajuste < 0 ? "- " : "+ "}
+                {formatCurrency(Math.abs(resumenPagosOrden(reparacion).ajuste))}
+              </span>
+            </div>
+          )}
           <div className="flex justify-between text-sm font-bold text-green-700 mt-2">
             <span>Total pagado</span>
-            <span>{formatCurrency(reparacion.total_pagado || 0)}</span>
+            <span>{formatCurrency(resumenPagosOrden(reparacion).pagado)}</span>
           </div>
           {reparacion.total_devuelto > 0 && (
             <div className="flex justify-between text-sm font-bold text-gray-600 mt-1">

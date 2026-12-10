@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 from html import escape
 
 from app.utils.cajas import ZONA_AR
+from app.utils.cobro import resumen_pagos_orden
 
 SUCURSALES = {
     "sucursal_1": {"nombre": "Cellmin — General Paz", "direccion": "25 de Mayo 1337, General Paz"},
@@ -108,7 +109,11 @@ def orden_reparacion(r: dict, cliente: dict | None) -> tuple[str, str, str]:
         rep = "".join(_fila(_e(t.get("nombre")), pesos(t.get("precio"))) for t in tipos)
         rep += _fila("TOTAL", pesos(r.get("precio_total")), negrita=True)
         if (r.get("total_pagado") or 0) > 0:
-            rep += _fila("Pagado", pesos(r.get("total_pagado")))
+            pagado, ajuste = resumen_pagos_orden(r)
+            if ajuste:
+                rep += _fila("Descuento por medio de pago" if ajuste < 0 else "Recargo por medio de pago",
+                             ("- " if ajuste < 0 else "+ ") + pesos(abs(ajuste)))
+            rep += _fila("Pagado", pesos(pagado))
             rep += _fila("SALDO", pesos(r.get("saldo_pendiente")), negrita=True)
         cuerpo += _seccion("Reparaciones", rep)
     else:
@@ -137,7 +142,10 @@ def orden_reparacion(r: dict, cliente: dict | None) -> tuple[str, str, str]:
         lineas += [f"- {t.get('nombre')}: {pesos(t.get('precio'))}" for t in tipos]
         lineas.append(f"TOTAL: {pesos(r.get('precio_total'))}")
         if (r.get("total_pagado") or 0) > 0:
-            lineas += [f"Pagado: {pesos(r.get('total_pagado'))}", f"Saldo: {pesos(r.get('saldo_pendiente'))}"]
+            pagado, ajuste = resumen_pagos_orden(r)
+            if ajuste:
+                lineas.append(f"{'Descuento' if ajuste < 0 else 'Recargo'} por medio de pago: {'-' if ajuste < 0 else '+'}{pesos(abs(ajuste))}")
+            lineas += [f"Pagado: {pesos(pagado)}", f"Saldo: {pesos(r.get('saldo_pendiente'))}"]
     lineas += ["", "Comprobante no válido como factura.", "Presentá este comprobante al retirar tu equipo."]
     return f"Orden de reparación {numero} — Cellmin", html, "\n".join(lineas)
 
@@ -181,10 +189,14 @@ def ticket_venta(v: dict, cliente: dict | None) -> tuple[str, str, str]:
         items += _fila(detalle, pesos(i.get("subtotal")))
 
     totales = ""
+    if (v.get("descuento") or 0) > 0 or (v.get("interes") or 0) > 0 or (v.get("recargo_tarjeta") or 0) > 0:
+        totales += _fila("Subtotal (precio de lista)", pesos(v.get("subtotal") or sum(i.get("subtotal", 0) for i in v.get("items") or [])))
     if (v.get("descuento") or 0) > 0:
-        totales += _fila("Descuento", f"- {pesos(v['descuento'])}")
+        totales += _fila("Descuento por medio de pago", f"- {pesos(v['descuento'])}")
     if (v.get("interes") or 0) > 0:
-        totales += _fila("Recargo", pesos(v["interes"]))
+        totales += _fila("Recargo por medio de pago", f"+ {pesos(v['interes'])}")
+    if (v.get("recargo_tarjeta") or 0) > 0:
+        totales += _fila("Recargo de la tarjeta", f"+ {pesos(v['recargo_tarjeta'])}")
     totales += _fila("TOTAL", pesos(v.get("total")), negrita=True)
     totales += _fila("Medio de pago", _e(_texto_pagos(v)))
     if (v.get("vuelto") or 0) > 0:
@@ -197,6 +209,12 @@ def ticket_venta(v: dict, cliente: dict | None) -> tuple[str, str, str]:
               f"Venta: {numero}", f"Fecha: {fecha_hora(v.get('fecha'))}", ""]
     for i in v.get("items") or []:
         lineas.append(f"{i.get('nombre_producto')}  {i.get('cantidad')} x {pesos(i.get('precio_unitario'))} = {pesos(i.get('subtotal'))}")
+    if (v.get("descuento") or 0) > 0:
+        lineas += ["", f"Descuento por medio de pago: -{pesos(v['descuento'])}"]
+    if (v.get("interes") or 0) > 0:
+        lineas.append(f"Recargo por medio de pago: +{pesos(v['interes'])}")
+    if (v.get("recargo_tarjeta") or 0) > 0:
+        lineas.append(f"Recargo de la tarjeta: +{pesos(v['recargo_tarjeta'])}")
     lineas += ["", f"TOTAL: {pesos(v.get('total'))}", f"Medio de pago: {_texto_pagos(v)}",
                "", "Comprobante no válido como factura.", "¡Gracias por tu compra!"]
     return f"Ticket de compra {numero} — Cellmin", html, "\n".join(lineas)

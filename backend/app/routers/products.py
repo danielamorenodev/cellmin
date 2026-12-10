@@ -40,6 +40,7 @@ def format_product(p):
         "unidad_medida": p.get("unidad_medida"),
         "tiene_variantes": p.get("tiene_variantes", False),
         "pide_imei": p.get("pide_imei", False),
+        "sin_descuento_medio": p.get("sin_descuento_medio", False),
         "variantes": p.get("variantes", []),
         "precio_costo": p.get("precio_costo"),
         "precio_venta": p.get("precio_venta"),

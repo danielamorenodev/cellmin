@@ -1,4 +1,5 @@
 import { Printer } from "lucide-react";
+import { resumenPagosOrden } from "../../utils/cobro";
 import { formatCurrency, formatDateTime } from "../../utils/helpers";
 
 const SUCURSALES = {
@@ -127,9 +128,17 @@ function generarHTML(reparacion, cliente, tipo) {
           ${
             reparacion.total_pagado > 0
               ? `
+          ${
+            resumenPagosOrden(reparacion).ajuste
+              ? `<div style="display:flex; justify-content:space-between;">
+            <span>${resumenPagosOrden(reparacion).ajuste < 0 ? "DESCUENTO" : "RECARGO"} MEDIO DE PAGO:</span>
+            <span>${resumenPagosOrden(reparacion).ajuste < 0 ? "- " : "+ "}${formatCurrency(Math.abs(resumenPagosOrden(reparacion).ajuste))}</span>
+          </div>`
+              : ""
+          }
           <div style="display:flex; justify-content:space-between;">
             <span>PAGADO:</span>
-            <span>${formatCurrency(reparacion.total_pagado)}</span>
+            <span>${formatCurrency(resumenPagosOrden(reparacion).pagado)}</span>
           </div>
           <div style="display:flex; justify-content:space-between; font-weight:bold;">
             <span>SALDO:</span>

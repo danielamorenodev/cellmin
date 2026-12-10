@@ -1,19 +1,46 @@
 // Lista de precios: precio de cada producto según el medio de pago, calculado
-// sobre el precio de lista (precio de venta). Contado: descuento o recargo de
-// cada medio (Medios de pago). Crédito: recargo del plan de cuotas de la tarjeta.
+// sobre el precio de lista (precio de venta), igual que al cobrar (utils/cobro):
+// contado, con el descuento o recargo de cada medio (Medios de pago) y el
+// redondeo; crédito, con el recargo del plan de cuotas de la tarjeta; dólares
+// en billete, con su propio %. Los productos "sin descuento por medio de pago"
+// no llevan descuentos (sí recargos).
 import * as XLSX from "xlsx";
 import { saveAs } from "file-saver";
+import { redondearCobro } from "./cobro";
 
 export const MEDIOS_CONTADO = [
   { id: "efectivo", label: "Efectivo" },
   { id: "transferencia", label: "Transferencia" },
   { id: "debito", label: "Débito" },
 ];
+// Medios que se configuran en Medios de pago (los de contado y los dólares en billete)
+export const MEDIOS_CONFIG = [...MEDIOS_CONTADO, { id: "usd", label: "Dólares (billete)" }];
 
 const redondear = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
 
-// Precio con un % de ajuste (negativo = descuento, positivo = recargo)
-export const conAjuste = (base, pct) => (base == null ? null : redondear(base * (1 + (Number(pct) || 0) / 100)));
+// % que se aplica a un producto con un medio (sin descuento si el producto no lo lleva)
+export const pctPara = (fila, medio, ajustes) => {
+  const pct = Number(ajustes?.[medio]) || 0;
+  return pct < 0 && fila.sin_descuento ? 0 : pct;
+};
+
+// Precio con un medio de contado. cfg = { ajustes, redondeo }; enUsd: sobre la lista en US$
+export function precioMedio(fila, medio, cfg, enUsd = false) {
+  const base = enUsd ? fila.lista_usd : fila.lista;
+  if (base == null) return null;
+  const pct = pctPara(fila, medio, cfg.ajustes);
+  const bruto = base * (1 + pct / 100);
+  return enUsd ? redondear(bruto) : redondearCobro(bruto, cfg.redondeo, medio, pct);
+}
+
+// Pagando con dólares en billete (US$): con la lista en dólares o, si el
+// producto es en pesos, convertida con el dólar del día
+export function precioBillete(fila, cfg, cotizacion) {
+  const usd = fila.lista_usd ?? (cotizacion ? fila.lista / cotizacion : null);
+  if (usd == null) return null;
+  return redondear(usd * (1 + pctPara(fila, "usd", cfg.ajustes) / 100));
+}
+
 
 // "−10 %", "+15 %", "" (sin ajuste)
 export const textoAjuste = (pct) => {
@@ -24,11 +51,14 @@ export const textoAjuste = (pct) => {
 
 export const textoPlan = (cuotas) => (cuotas === 1 ? "1 pago" : `${cuotas} cuotas`);
 
-// Precio con un plan de crédito: total y valor de cada cuota
-export const conPlan = (base, plan) => {
-  const total = conAjuste(base, plan.recargo);
-  return total == null ? null : { total, cuota: redondear(total / plan.cuotas) };
-};
+// Precio con un plan de crédito: total (redondeado como al cobrar) y valor de cada cuota
+export function precioPlan(fila, plan, cfg, enUsd = false) {
+  const base = enUsd ? fila.lista_usd : fila.lista;
+  if (base == null) return null;
+  const bruto = base * (1 + (Number(plan.recargo) || 0) / 100);
+  const total = enUsd ? redondear(bruto) : redondearCobro(bruto, cfg.redondeo, "credito", plan.recargo);
+  return { total, cuota: redondear(total / plan.cuotas) };
+}
 
 // Una fila por producto o, si las variantes tienen precios distintos, una por
 // variante. Productos con precio en dólares traen también la lista en US$.
@@ -43,6 +73,7 @@ export function filasLista(productos, categorias) {
       producto: p.nombre,
       categoria: nombreCat[p.categoria_id] || "",
       en_usd: enUsd,
+      sin_descuento: !!p.sin_descuento_medio,
     };
     const variantes = p.tiene_variantes ? p.variantes || [] : [];
     const precio = (x) => ({
@@ -124,31 +155,49 @@ const nombreHoja = (t, usados) => {
   return n;
 };
 
-export function exportarListaExcel({ filas, ajustes, tarjetas, cotizacion }) {
+export function exportarListaExcel({ filas, cfg, tarjetas, cotizacion }) {
+  const { ajustes } = cfg;
   const hoy = new Date().toLocaleDateString("es-AR");
   const hayUsd = filas.some((f) => f.lista_usd != null);
   const detalle =
     `Al ${hoy}` +
     (cotizacion ? ` · Dólar $ ${cotizacion.toLocaleString("es-AR")}` : "") +
     " · " +
-    MEDIOS_CONTADO.map((m) => `${m.label} ${textoAjuste(ajustes[m.id]) || "sin ajuste"}`).join(" · ");
+    MEDIOS_CONFIG.map((m) => `${m.label} ${textoAjuste(ajustes[m.id]) || "sin ajuste"}`).join(" · ") +
+    (cfg.redondeo ? ` · Redondeo a $ ${cfg.redondeo.toLocaleString("es-AR")}` : "");
   const usados = new Set();
   const wb = XLSX.utils.book_new();
 
   // Contado
-  const encabezados = ["Producto", "Variante", "Categoría", "Lista $", ...MEDIOS_CONTADO.map((m) => `${m.label} $`)];
+  const encabezados = [
+    "Producto",
+    "Variante",
+    "Categoría",
+    "Lista $",
+    ...MEDIOS_CONTADO.map((m) => `${m.label} $`),
+    "Dólares (billete) US$",
+  ];
   if (hayUsd) encabezados.push("Lista US$", ...MEDIOS_CONTADO.map((m) => `${m.label} US$`));
+  encabezados.push("Sin descuento");
   const datos = filas.map((f) => {
-    const fila = [f.producto, f.variante, f.categoria, f.lista, ...MEDIOS_CONTADO.map((m) => conAjuste(f.lista, ajustes[m.id]))];
+    const fila = [
+      f.producto,
+      f.variante,
+      f.categoria,
+      f.lista,
+      ...MEDIOS_CONTADO.map((m) => precioMedio(f, m.id, cfg)),
+      precioBillete(f, cfg, cotizacion) ?? "",
+    ];
     if (hayUsd)
       fila.push(
         f.lista_usd ?? "",
-        ...MEDIOS_CONTADO.map((m) => (f.lista_usd != null ? conAjuste(f.lista_usd, ajustes[m.id]) : "")),
+        ...MEDIOS_CONTADO.map((m) => (f.lista_usd != null ? precioMedio(f, m.id, cfg, true) : "")),
       );
+    fila.push(f.sin_descuento ? "Sí" : "");
     return fila;
   });
   const formatos = encabezados.map((e) => (e.endsWith(" US$") ? FORMATO_USD : e.endsWith(" $") ? FORMATO_PESOS : null));
-  const anchos = encabezados.map((e, i) => (i === 0 ? 38 : i === 1 ? 24 : i === 2 ? 18 : 15));
+  const anchos = encabezados.map((e, i) => (i === 0 ? 38 : i === 1 ? 24 : i === 2 ? 18 : e.startsWith("Dólares") ? 20 : 15));
   XLSX.utils.book_append_sheet(
     wb,
     hoja("Lista de precios — Contado", detalle, encabezados, datos, formatos, anchos),
@@ -167,11 +216,11 @@ export function exportarListaExcel({ filas, ajustes, tarjetas, cotizacion }) {
     const filasT = filas.map((f) => {
       const fila = [f.producto, f.variante, f.lista];
       for (const p of planes) {
-        const r = conPlan(f.lista, p);
+        const r = precioPlan(f, p, cfg);
         if (p.cuotas > 1) fila.push(r.cuota);
         fila.push(r.total);
       }
-      if (hayUsd) for (const p of planes) fila.push(f.lista_usd != null ? conPlan(f.lista_usd, p).total : "");
+      if (hayUsd) for (const p of planes) fila.push(f.lista_usd != null ? precioPlan(f, p, cfg, true).total : "");
       return fila;
     });
     const recargos = planes.map((p) => `${textoPlan(p.cuotas)} ${textoAjuste(p.recargo) || "sin recargo"}`).join(" · ");

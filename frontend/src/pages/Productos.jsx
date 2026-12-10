@@ -423,6 +423,7 @@ export function ProductoModal({ producto, categorias, onClose, onSave, sinStockI
     unidad_medida: "unidad",
     tiene_variantes: producto?.tiene_variantes || false,
     pide_imei: producto?.pide_imei || false,
+    sin_descuento_medio: producto?.sin_descuento_medio || false,
     variantes: (producto?.variantes || []).map((v) => ({
       ...v,
       stock_sucursal: mapaDe(v, "stock"),
@@ -758,6 +759,13 @@ export function ProductoModal({ producto, categorias, onClose, onSave, sinStockI
                     2, pide 2), lo valida y lo imprime en el ticket.
                   </p>
                 </Opcion>
+                <Opcion
+                  id="sin_descuento_medio"
+                  checked={form.sin_descuento_medio}
+                  onChange={(e) => setForm({ ...form, sin_descuento_medio: e.target.checked })}
+                  titulo="No aplica descuento por medio de pago"
+                  ayuda="Por ejemplo, un producto en oferta: se cobra a precio de lista aunque paguen en efectivo o transferencia. Los recargos (tarjeta en cuotas) se cobran igual."
+                />
               </div>
             </Seccion>
 

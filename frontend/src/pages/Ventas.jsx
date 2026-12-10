@@ -44,9 +44,20 @@ import {
   nombreSucursal,
   parsearMetodoPago,
   stockEn,
-  recargoTarjeta,
   MEDIOS_UNICOS, mensajeError, fechaLocal, SUCURSALES } from "../utils/helpers";
 import CamposTarjeta from "../components/ui/CamposTarjeta";
+import {
+  useConfigCobro,
+  cobroSimple,
+  calcularMixto,
+  montoParaCubrir,
+  recargoPlan,
+  factorMedio,
+  fraccionConDescuento,
+  textoPct,
+  nombreMedio,
+  invalidarConfigCobro,
+} from "../utils/cobro";
 import { useTarjetas } from "../hooks/useTarjetas";
 import { usePersonal } from "../hooks/usePersonal";
 import { useAuth } from "../context/AuthContext";
@@ -153,8 +164,7 @@ function NuevaVentaModal({ onClose, onSave, sucursal }) {
   const [activo, setActivo] = useState(0);
   const buscadorRef = useRef(null);
   const listaRef = useRef(null);
-  const [tipoAjuste, setTipoAjuste] = useState("ninguno");
-  const [porcentajeAjuste, setPorcentajeAjuste] = useState(0);
+  const cfgCobro = useConfigCobro();
   const [pagoMixto, setPagoMixto] = useState(false);
   const [pagos, setPagos] = useState([{ metodo: "efectivo", monto: 0 }]);
   const tarjetas = useTarjetas();
@@ -323,6 +333,7 @@ function NuevaVentaModal({ onClose, onSave, sucursal }) {
           subtotal: precio,
           stock_disponible: stockDisponible,
           pide_imei: !!producto.pide_imei,
+          sin_descuento: !!producto.sin_descuento_medio,
           imeis: producto.pide_imei ? [""] : undefined,
         },
       ]);
@@ -392,15 +403,10 @@ function NuevaVentaModal({ onClose, onSave, sucursal }) {
   const quitarDelCarrito = (key) =>
     setCarrito(carrito.filter((item) => item.key !== key));
 
+  // Precio de lista. Cada medio aplica su descuento o recargo (Medios de
+  // pago; en crédito, el del plan) sobre la parte de la lista que cubre.
   const subtotal = carrito.reduce((acc, item) => acc + item.subtotal, 0);
-  const porcentaje = parseFloat(porcentajeAjuste) || 0;
-  const montoAjuste = subtotal * (porcentaje / 100);
-  const total =
-    tipoAjuste === "descuento"
-      ? subtotal - montoAjuste
-      : tipoAjuste === "interes"
-        ? subtotal + montoAjuste
-        : subtotal;
+  const fraccion = fraccionConDescuento(carrito);
 
   // Con medio "dólares" el monto de la línea es en US$. Todo se compara en
   // pesos con la cotización del dólar; lo que sobra es el vuelto.
@@ -414,36 +420,42 @@ function NuevaVentaModal({ onClose, onSave, sucursal }) {
     metodo === "usd"
       ? Math.ceil((cotizacion.aUSD(pesos) ?? 0) * 100 - 1e-9) / 100
       : Math.round(pesos * 100) / 100;
+  // Lo que cobra un medio para cubrir "base" de lista (en la moneda de la línea)
+  const montoDeLinea = (p, base) =>
+    desdePesos(p.metodo, montoParaCubrir(base, p.metodo, cfgCobro, recargoPlan(p, tarjetas), fraccion));
 
   const hayUSD = pagos.some(esUSD);
-  const esCobroEnEfectivo =
-    !pagoMixto && (pagos[0]?.metodo === "efectivo" || pagos[0]?.metodo === "usd");
-  const pagadoPesos = pagos.reduce((acc, p) => acc + pesosDe(p), 0);
-  const diferencia = pagadoPesos - total; // > 0 sobra, < 0 falta
-  const enEfectivo = pagos
-    .filter((p) => p.metodo === "efectivo" || p.metodo === "usd")
-    .reduce((acc, p) => acc + pesosDe(p), 0);
-
-  const vuelto =
-    (esCobroEnEfectivo || (pagoMixto && hayUSD)) && diferencia > 0.005
-      ? Math.round(diferencia * 100) / 100
-      : null;
-  const faltaCobrar =
-    (esCobroEnEfectivo || pagoMixto) && diferencia < -0.01 ? -diferencia : null;
-  // Mixto sin dólares: tiene que dar justo. Con dólares puede sobrar, pero el
-  // vuelto solo puede salir de lo cobrado en efectivo o en dólares.
-  const mixtoExcede =
-    pagoMixto &&
-    diferencia > 0.01 &&
-    (!hayUSD || diferencia > enEfectivo + 0.01);
   const sinCotizacion = hayUSD && !cotizacion.disponible;
+  const unico = pagos[0];
+  const esCobroEnEfectivo = !pagoMixto && (unico?.metodo === "efectivo" || unico?.metodo === "usd");
 
-  // Tarjetas: cada pago con débito o crédito indica la tarjeta (si hay
-  // tarjetas cargadas) y, en crédito, las cuotas, que pueden tener recargo
-  const baseDe = (p) => (pagoMixto ? pesosDe(p) : total);
-  const recargos = pagos.map((p) => recargoTarjeta(p, tarjetas, baseDe(p)).monto);
-  const recargoTotal = Math.round(recargos.reduce((a, b) => a + b, 0) * 100) / 100;
-  const totalACobrar = total + recargoTotal;
+  let totalACobrar, vuelto = null, faltaCobrar = null, mixtoExcede = false, ajusteMedio, textoAjuste, mixto = null;
+  if (!pagoMixto) {
+    const simple = cobroSimple(subtotal, unico.metodo, cfgCobro, recargoPlan(unico, tarjetas), fraccion);
+    totalACobrar = simple.cobrado;
+    ajusteMedio = Math.round((simple.cobrado - subtotal) * 100) / 100;
+    // Se muestra el % configurado; si hay productos sin descuento, se aclara
+    const configurado = unico.metodo === "credito" ? simple.pct : Number(cfgCobro.ajustes[unico.metodo]) || 0;
+    const parcial = configurado < 0 && fraccion < 1;
+    textoAjuste = configurado
+      ? `${unico.metodo === "credito" ? "Recargo tarjeta" : nombreMedio(unico.metodo)} ${textoPct(configurado)}${
+          parcial ? (fraccion > 0 ? " (no aplica a todo)" : " (no aplica)") : ""
+        }`
+      : "Sin descuento";
+    if (esCobroEnEfectivo) {
+      const diferencia = pesosDe(unico) - totalACobrar;
+      if (diferencia > 0.005) vuelto = Math.round(diferencia * 100) / 100;
+      if (diferencia < -0.01) faltaCobrar = -diferencia;
+    }
+  } else {
+    mixto = calcularMixto(subtotal, pagos.map((p) => ({ ...p, pesos: pesosDe(p) })), cfgCobro, tarjetas, fraccion);
+    totalACobrar = mixto.total;
+    ajusteMedio = Math.round((mixto.total - subtotal) * 100) / 100;
+    textoAjuste = "Descuentos y recargos";
+    if (mixto.vuelto > 0) vuelto = mixto.vuelto;
+    if (mixto.estado === "falta") faltaCobrar = mixto.falta;
+    mixtoExcede = mixto.estado === "sobra";
+  }
   const faltaTarjeta = pagos.some(
     (p) =>
       (p.metodo === "debito" || p.metodo === "credito") &&
@@ -451,13 +463,14 @@ function NuevaVentaModal({ onClose, onSave, sucursal }) {
       !p.tarjeta_id,
   );
 
+  // Un solo medio en efectivo o dólares: lo recibido arranca en lo que hay que cobrar
   useEffect(() => {
     const p = pagos[0];
     if (!pagoMixto && (p?.metodo === "efectivo" || p?.metodo === "usd") && !montoEditado) {
-      const sugerido = desdePesos(p.metodo, total);
+      const sugerido = desdePesos(p.metodo, totalACobrar);
       if (sugerido !== p.monto) setPagos([{ ...p, monto: sugerido }]);
     }
-  }, [total, pagoMixto, pagos[0]?.metodo, montoEditado, cotizacion.venta]);
+  }, [totalACobrar, pagoMixto, pagos[0]?.metodo, montoEditado, cotizacion.venta]);
 
   const puedeConfirmar =
     carrito.length > 0 &&
@@ -469,12 +482,23 @@ function NuevaVentaModal({ onClose, onSave, sucursal }) {
     !!vendedorId &&
     !problemaImei;
 
+  // Pago mixto con 2 medios: al cambiar uno, el otro se completa con lo que falta cubrir
+  const autocompletar = (nuevos, index) => {
+    if (!pagoMixto || nuevos.length !== 2) return nuevos;
+    const otro = index === 0 ? 1 : 0;
+    const { f } = factorMedio(nuevos[index].metodo, cfgCobro.ajustes, recargoPlan(nuevos[index], tarjetas), fraccion);
+    const resto = Math.max(0, subtotal - pesosDe(nuevos[index]) / f);
+    const copia = [...nuevos];
+    copia[otro] = { ...copia[otro], monto: montoDeLinea(copia[otro], resto) };
+    return copia;
+  };
+
   const handlePagoChange = (index, field, value) => {
     if (!pagoMixto) {
       if (field === "monto") setMontoEditado(true);
       if (field === "metodo") setMontoEditado(false);
     }
-    const newPagos = [...pagos];
+    let newPagos = [...pagos];
     const anterior = newPagos[index];
     newPagos[index] = { ...anterior, [field]: value };
     // Al cambiar de medio se vuelve a elegir la tarjeta
@@ -484,24 +508,15 @@ function NuevaVentaModal({ onClose, onSave, sucursal }) {
     }
     // Si se cambia entre dólares y otro medio, se conserva el valor en pesos
     if (field === "metodo" && esUSD(anterior) !== (value === "usd")) {
-      newPagos[index].monto = pagoMixto
-        ? desdePesos(value, pesosDe(anterior))
-        : 0;
+      newPagos[index].monto = pagoMixto ? desdePesos(value, pesosDe(anterior)) : 0;
     }
-    // Pago mixto con 2 medios: el otro se autocompleta con lo que falta
-    if (pagoMixto && newPagos.length === 2 && (field === "monto" || field === "metodo")) {
-      const otro = index === 0 ? 1 : 0;
-      const resto = Math.max(0, total - pesosDe(newPagos[index]));
-      newPagos[otro] = {
-        ...newPagos[otro],
-        monto: desdePesos(newPagos[otro].metodo, resto),
-      };
-    }
+    if (field === "monto" || field === "metodo") newPagos = autocompletar(newPagos, index);
     setPagos(newPagos);
   };
 
+  // Con tarjeta: al elegir otra tarjeta o cuotas cambia el recargo, y el otro medio se ajusta
   const cambiarTarjeta = (index, datos) =>
-    setPagos(pagos.map((p, i) => (i === index ? { ...p, ...datos } : p)));
+    setPagos(autocompletar(pagos.map((p, i) => (i === index ? { ...p, ...datos } : p)), index));
 
   // Pago mixto: se pueden sumar más medios. Efectivo y dólares, una sola vez.
   const usadoEnOtro = (metodo, index) =>
@@ -510,8 +525,9 @@ function NuevaVentaModal({ onClose, onSave, sucursal }) {
     const libre = ["transferencia", "debito", "credito", "efectivo"].find(
       (m) => !usadoEnOtro(m, -1),
     );
-    const resto = Math.max(0, total - pagadoPesos);
-    setPagos([...pagos, { metodo: libre, monto: Math.round(resto * 100) / 100 }]);
+    const resto = mixto ? Math.max(0, mixto.falta) : 0;
+    const nuevo = { metodo: libre, monto: 0, tarjeta_id: "", cuotas: 1 };
+    setPagos([...pagos, { ...nuevo, monto: montoDeLinea(nuevo, resto) }]);
   };
   const quitarPago = (index) => setPagos(pagos.filter((_, i) => i !== index));
 
@@ -583,10 +599,7 @@ function NuevaVentaModal({ onClose, onSave, sucursal }) {
         enviar_email: conEmail,
         email_destino: conEmail ? emailDestino.trim() : null,
         vendedor_id: vendedorId || null,
-        descuento: tipoAjuste === "descuento" ? montoAjuste : 0,
-        total,
-        tipo_ajuste: tipoAjuste,
-        porcentaje_ajuste: porcentaje,
+        total: totalACobrar,
         pagos: pagos.map((p) => ({
           metodo: p.metodo,
           monto: parseFloat(p.monto) || 0,
@@ -613,6 +626,8 @@ function NuevaVentaModal({ onClose, onSave, sucursal }) {
       avisarEnvio(result.envio_email);
       onSave(result.id, clientes.find((c) => c.id === form.cliente_id), result.envio_email);
     } catch (error) {
+      // Si cambiaron los precios o los descuentos, se vuelven a leer al reabrir la venta
+      if (error?.response?.status === 409) invalidarConfigCobro();
       toast.error(
         mensajeError(error, "Error al registrar la venta"),
       );
@@ -934,60 +949,6 @@ function NuevaVentaModal({ onClose, onSave, sucursal }) {
               />
             )}
 
-            {/* Ajuste */}
-            <div className="bg-gray-50 rounded-xl p-4 space-y-3">
-              <p className="text-sm font-medium text-gray-700">
-                Ajuste de precio
-              </p>
-              <div className="flex gap-2">
-                {["ninguno", "descuento", "interes"].map((tipo) => (
-                  <button
-                    key={tipo}
-                    type="button"
-                    onClick={() => {
-                      setTipoAjuste(tipo);
-                      setPorcentajeAjuste(0);
-                    }}
-                    className={`flex-1 py-1.5 rounded-lg text-xs font-medium transition ${
-                      tipoAjuste === tipo
-                        ? tipo === "descuento"
-                          ? "bg-green-600 text-white"
-                          : tipo === "interes"
-                            ? "bg-orange-500 text-white"
-                            : "bg-gray-700 text-white"
-                        : "bg-white border border-gray-300 text-gray-600 hover:bg-gray-100"
-                    }`}
-                  >
-                    {tipo === "ninguno"
-                      ? "Ninguno"
-                      : tipo === "descuento"
-                        ? "Descuento"
-                        : "Interés"}
-                  </button>
-                ))}
-              </div>
-              {tipoAjuste !== "ninguno" && (
-                <div className="flex items-center gap-2">
-                  <InputNumero
-                    value={porcentajeAjuste}
-                    onChange={(v) => setPorcentajeAjuste(v)}
-                    decimales={2}
-                    completarDecimales={false}
-                    max="100"
-                    placeholder="0"
-                    className={`flex-1 ${inputBase}`}
-                  />
-                  <span className="text-gray-500 font-medium">%</span>
-                  <span
-                    className={`text-sm font-medium ${tipoAjuste === "descuento" ? "text-green-700" : "text-orange-500"}`}
-                  >
-                    {tipoAjuste === "descuento" ? "-" : "+"}
-                    {formatCurrency(montoAjuste)}
-                  </span>
-                </div>
-              )}
-            </div>
-
             {/* Pago */}
             <div className="bg-gray-50 rounded-xl p-4 space-y-3">
               <div className="flex items-center justify-between">
@@ -1068,10 +1029,27 @@ function NuevaVentaModal({ onClose, onSave, sucursal }) {
                   <CamposTarjeta
                     pago={pago}
                     tarjetas={tarjetas}
-                    base={baseDe(pago)}
+                    cobrado={pagoMixto ? pesosDe(pago) : totalACobrar}
                     onChange={(datos) => cambiarTarjeta(index, datos)}
                     className="col-span-2"
                   />
+                  {pagoMixto && mixto && (
+                    <p className="col-span-2 text-xs text-gray-500">
+                      Cubre {formatCurrency(mixto.filas[index].base)} del precio de lista
+                      {mixto.filas[index].pct ? (
+                        <span className={mixto.filas[index].pct < 0 ? "text-green-700" : "text-orange-600"}>
+                          {" "}
+                          · {pago.metodo === "credito" ? "recargo" : mixto.filas[index].pct < 0 ? "descuento" : "recargo"}{" "}
+                          {pago.metodo === "credito"
+                            ? textoPct(mixto.filas[index].pct)
+                            : textoPct(cfgCobro.ajustes[pago.metodo])}
+                          {pago.metodo !== "credito" && mixto.filas[index].pct < 0 && fraccion < 1 && " (no aplica a todo)"}
+                        </span>
+                      ) : (
+                        " · sin descuento"
+                      )}
+                    </p>
+                  )}
                   {esUSD(pago) && (
                     <p className="col-span-2 text-xs text-gray-500">
                       Equivale a{" "}
@@ -1129,31 +1107,19 @@ function NuevaVentaModal({ onClose, onSave, sucursal }) {
         <div className="shrink-0 border-t border-gray-200 bg-gray-50 px-6 py-4 flex flex-col md:flex-row md:items-center gap-4">
           <div className="flex-1 grid grid-cols-2 sm:grid-cols-4 gap-x-6 gap-y-1 text-sm">
             <div>
-              <p className="text-xs text-gray-500">Subtotal</p>
+              <p className="text-xs text-gray-500">Precio de lista</p>
               <p className="font-medium text-gray-700">
                 {formatCurrency(subtotal)}
               </p>
             </div>
             <div>
-              <p className="text-xs text-gray-500">
-                {tipoAjuste === "descuento"
-                  ? `Descuento (${porcentaje}%)`
-                  : tipoAjuste === "interes"
-                    ? `Interés (${porcentaje}%)`
-                    : "Ajuste"}
-              </p>
+              <p className="text-xs text-gray-500">{textoAjuste}</p>
               <p
                 className={`font-medium ${
-                  tipoAjuste === "descuento"
-                    ? "text-green-700"
-                    : tipoAjuste === "interes"
-                      ? "text-orange-500"
-                      : "text-gray-500"
+                  ajusteMedio < 0 ? "text-green-700" : ajusteMedio > 0 ? "text-orange-500" : "text-gray-500"
                 }`}
               >
-                {tipoAjuste === "ninguno"
-                  ? "-"
-                  : `${tipoAjuste === "descuento" ? "- " : "+ "}${formatCurrency(montoAjuste)}`}
+                {ajusteMedio ? `${ajusteMedio < 0 ? "- " : "+ "}${formatCurrency(Math.abs(ajusteMedio))}` : "-"}
               </p>
             </div>
             <div>
@@ -1161,13 +1127,7 @@ function NuevaVentaModal({ onClose, onSave, sucursal }) {
               <p className="text-xl font-bold text-gray-800">
                 {formatCurrency(totalACobrar)}
               </p>
-              {recargoTotal > 0 ? (
-                <p className="text-xs text-orange-600">
-                  Incluye recargo tarjeta {formatCurrency(recargoTotal)}
-                </p>
-              ) : (
-                <PrecioUSD pesos={total} />
-              )}
+              <PrecioUSD pesos={totalACobrar} />
             </div>
             <div>
               {vuelto !== null && (
@@ -1180,7 +1140,7 @@ function NuevaVentaModal({ onClose, onSave, sucursal }) {
               )}
               {faltaCobrar !== null && (
                 <>
-                  <p className="text-xs text-red-500">Falta cobrar</p>
+                  <p className="text-xs text-red-500">{pagoMixto ? "Falta cubrir (precio de lista)" : "Falta cobrar"}</p>
                   <p className="font-bold text-red-600">
                     {formatCurrency(faltaCobrar)}
                   </p>
@@ -1189,9 +1149,7 @@ function NuevaVentaModal({ onClose, onSave, sucursal }) {
               {mixtoExcede && (
                 <>
                   <p className="text-xs text-yellow-600">Excede el total</p>
-                  <p className="font-bold text-yellow-600">
-                    {formatCurrency(diferencia)}
-                  </p>
+                  <p className="font-bold text-yellow-600">Revisá los montos</p>
                 </>
               )}
             </div>
@@ -1554,7 +1512,7 @@ function CardVentaMobile({
           ))}
           {venta.descuento > 0 && (
             <div className="flex justify-between text-xs text-red-600 border-t border-gray-200 pt-1">
-              <span>Descuento</span>
+              <span>Descuento por medio de pago</span>
               <span>- {formatCurrency(venta.descuento)}</span>
             </div>
           )}

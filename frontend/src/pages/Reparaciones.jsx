@@ -44,7 +44,7 @@ import {
   METODOS_PAGO,
   etiquetaPago,
   ESTADOS_REP,
-  recargoTarjeta,
+  formatUSD,
   MEDIOS_UNICOS,
   nombreSucursal,
   SUCURSALES,
@@ -58,6 +58,7 @@ import ComboCrear from "../components/ui/ComboCrear";
 import { marcasService } from "../services/marcas.service";
 import { usePersonal } from "../hooks/usePersonal";
 import CamposTarjeta from "../components/ui/CamposTarjeta";
+import { useConfigCobro, cobroOrden, montoParaCubrir, recargoPlan, factorMedio, textoPct, nombreMedio, resumenPagosOrden } from "../utils/cobro";
 import { useTarjetas } from "../hooks/useTarjetas";
 import { cajaService } from "../services/caja.service";
 import { useAuth } from "../context/AuthContext";
@@ -391,6 +392,7 @@ function NuevaReparacionModal({ onClose, onSave, cajaAbierta, userRol }) {
   const [sena, setSena] = useState({ monto: "", metodo: "efectivo", tarjeta_id: "", cuotas: 1 });
   const cotizacion = useCotizacion();
   const tarjetas = useTarjetas();
+  const cfgCobro = useConfigCobro();
 
   useEffect(() => {
     Promise.all([
@@ -482,10 +484,11 @@ function NuevaReparacionModal({ onClose, onSave, cajaAbierta, userRol }) {
   const senaEnPesos = senaEsUSD
     ? (cotizacion.aPesos(montoIngresado) ?? 0)
     : montoIngresado;
-  const montoSena = senaEsUSD ? Math.min(senaEnPesos, precioTotal) : senaEnPesos;
-  const vueltoSena =
-    senaEsUSD && senaEnPesos > precioTotal + 0.01 ? senaEnPesos - precioTotal : 0;
-  const saldoRestante = precioTotal - montoSena;
+  // Cada medio aplica su descuento o recargo: la seña cubre (monto / factor) del total
+  const cobroSena = cobroOrden(precioTotal, sena, senaEnPesos, cfgCobro, tarjetas);
+  const montoSena = cobroSena.base;
+  const vueltoSena = cobroSena.vuelto;
+  const saldoRestante = cobroSena.excede ? -1 : Math.round((precioTotal - montoSena) * 100) / 100;
   const desdePesos = (metodo, pesos) =>
     metodo === "usd"
       ? Math.ceil((cotizacion.aUSD(pesos) ?? 0) * 100 - 1e-9) / 100
@@ -520,8 +523,8 @@ function NuevaReparacionModal({ onClose, onSave, cajaAbierta, userRol }) {
         toast.error("Ingresá el monto de la seña");
         return;
       }
-      if (!senaEsUSD && montoSena > precioTotal) {
-        toast.error("La seña no puede superar el total");
+      if (cobroSena.excede) {
+        toast.error(`La seña supera el total: con este medio el total se cobra ${formatCurrency(cobroSena.paraSaldar)}`);
         return;
       }
       if (
@@ -978,7 +981,7 @@ function NuevaReparacionModal({ onClose, onSave, cajaAbierta, userRol }) {
                     <CamposTarjeta
                       pago={sena}
                       tarjetas={tarjetas}
-                      base={montoSena}
+                      cobrado={senaEnPesos}
                       onChange={(datos) => setSena({ ...sena, ...datos })}
                     />
                     {senaEsUSD && (
@@ -1001,12 +1004,13 @@ function NuevaReparacionModal({ onClose, onSave, cajaAbierta, userRol }) {
                       onClick={() =>
                         setSena({
                           ...sena,
-                          monto: desdePesos(sena.metodo, precioTotal),
+                          monto: desdePesos(sena.metodo, cobroSena.paraSaldar),
                         })
                       }
                       className="text-xs text-blue-600 hover:underline"
                     >
-                      Cobrar el total
+                      Cobrar el total ({senaEsUSD ? formatUSD(desdePesos("usd", cobroSena.paraSaldar)) : formatCurrency(cobroSena.paraSaldar)}
+                      {cobroSena.pct ? ` con ${nombreMedio(sena.metodo).toLowerCase()} ${textoPct(cobroSena.pct)}` : ""})
                     </button>
                     <div className="bg-gray-50 rounded-xl p-3 space-y-1 text-sm">
                       <div className="flex justify-between text-gray-600">
@@ -1014,7 +1018,12 @@ function NuevaReparacionModal({ onClose, onSave, cajaAbierta, userRol }) {
                         <span>{formatCurrency(precioTotal)}</span>
                       </div>
                       <div className="flex justify-between text-green-700">
-                        <span>Seña</span>
+                        <span>
+                          Seña
+                          {cobroSena.pct && montoIngresado > 0
+                            ? ` (${senaEsUSD ? formatUSD(montoIngresado) : formatCurrency(senaEnPesos)} ${cobroSena.pct < 0 ? "con" : "con recargo"} ${textoPct(cobroSena.pct)})`
+                            : ""}
+                        </span>
                         <span>- {formatCurrency(montoSena)}</span>
                       </div>
                       <div
@@ -1220,9 +1229,11 @@ function PagoModal({ reparacion, onClose, onSave }) {
   const saldo = reparacion.saldo_pendiente || 0;
   const cotizacion = useCotizacion();
   const [pagoMixto, setPagoMixto] = useState(false);
-  const [pagos, setPagos] = useState([{ metodo: "efectivo", monto: saldo }]);
+  const [pagosCargados, setPagos] = useState([{ metodo: "efectivo", monto: "" }]);
+  const [editado, setEditado] = useState(false);
   const [loading, setLoading] = useState(false);
   const tarjetas = useTarjetas();
+  const cfgCobro = useConfigCobro();
 
   // Con medio "dólares" el monto es en US$; se compara en pesos con el dólar
   // blue y lo que supere el saldo se devuelve en pesos.
@@ -1236,6 +1247,52 @@ function PagoModal({ reparacion, onClose, onSave }) {
       ? Math.ceil((cotizacion.aUSD(pesos) ?? 0) * 100 - 1e-9) / 100
       : Math.round(pesos * 100) / 100;
 
+  // Lo que cobra un medio para cubrir "base" del saldo (en la moneda de la línea)
+  const montoDeLinea = (p, base) => desdePesos(p.metodo, montoParaCubrir(base, p.metodo, cfgCobro, recargoPlan(p, tarjetas)));
+
+  // Un solo medio: mientras no se toque, el monto es lo que hay que cobrar con
+  // ese medio para saldar la orden
+  const unicoCargado = pagosCargados[0];
+  const paraSaldarUnico = desdePesos(
+    unicoCargado.metodo,
+    montoParaCubrir(saldo, unicoCargado.metodo, cfgCobro, recargoPlan(unicoCargado, tarjetas)),
+  );
+  const pagos = !pagoMixto && !editado ? [{ ...unicoCargado, monto: paraSaldarUnico }] : pagosCargados;
+
+  // Cada cobro cubre (monto / factor) del saldo: el servidor los registra en
+  // orden (los dólares al final), cada uno contra lo que queda del saldo.
+  const orden = pagos.map((p, i) => i).sort((a, b) => Number(esUSD(pagos[a])) - Number(esUSD(pagos[b])));
+  const cobros = [];
+  let queda = saldo;
+  for (const i of orden) {
+    const p = pagos[i];
+    const c = cobroOrden(Math.max(queda, 0), p, pesosDe(p), cfgCobro, tarjetas);
+    cobros[i] = c;
+    if (pesosDe(p) > 0) queda = Math.round((queda - c.base) * 100) / 100;
+  }
+  const cubierto = Math.round((saldo - queda) * 100) / 100;
+  const vuelto = cobros.reduce((s2, c) => s2 + (c?.vuelto || 0), 0) || null;
+  const excede = pagos.some((p, i) => pesosDe(p) > 0 && cobros[i].excede);
+  const totalCobrado = Math.round((pagos.reduce((s2, p) => s2 + pesosDe(p), 0) - (vuelto || 0)) * 100) / 100;
+  const sinCotizacion = pagos.some(esUSD) && !cotizacion.disponible;
+  const faltaTarjeta = pagos.some(
+    (p) =>
+      (p.metodo === "debito" || p.metodo === "credito") &&
+      tarjetas.some((t) => t[p.metodo]) &&
+      !p.tarjeta_id,
+  );
+
+  // Mixto con 2 medios: al cambiar uno, el otro se completa con lo que falta cubrir
+  const autocompletar = (nuevos, index) => {
+    if (!pagoMixto || nuevos.length !== 2) return nuevos;
+    const otro = index === 0 ? 1 : 0;
+    const { f } = factorMedio(nuevos[index].metodo, cfgCobro.ajustes, recargoPlan(nuevos[index], tarjetas));
+    const resto = Math.max(0, saldo - pesosDe(nuevos[index]) / f);
+    const copia = [...nuevos];
+    copia[otro] = { ...copia[otro], monto: montoDeLinea(copia[otro], resto) };
+    return copia;
+  };
+
   const togglePagoMixto = (value) => {
     setPagoMixto(value);
     if (value) {
@@ -1244,12 +1301,14 @@ function PagoModal({ reparacion, onClose, onSave }) {
         { metodo: "transferencia", monto: "" },
       ]);
     } else {
-      setPagos([{ metodo: "efectivo", monto: saldo }]);
+      setEditado(false);
+      setPagos([{ metodo: "efectivo", monto: "" }]);
     }
   };
 
   const handlePagoChange = (index, field, value) => {
-    const newPagos = [...pagos];
+    if (!pagoMixto) setEditado(field === "monto" || (editado && field !== "metodo"));
+    let newPagos = [...pagos];
     const anterior = newPagos[index];
     newPagos[index] = { ...anterior, [field]: value };
     if (field === "metodo") {
@@ -1264,37 +1323,12 @@ function PagoModal({ reparacion, onClose, onSave }) {
     ) {
       newPagos[index].monto = desdePesos(value, pesosDe(anterior));
     }
+    if (field === "monto" || field === "metodo") newPagos = autocompletar(newPagos, index);
     setPagos(newPagos);
   };
 
-  const hayUSD = pagos.some(esUSD);
-  const totalPagado = pagos.reduce((acc, p) => acc + pesosDe(p), 0);
-  const enEfectivo = pagos
-    .filter((p) => p.metodo === "efectivo" || p.metodo === "usd")
-    .reduce((acc, p) => acc + pesosDe(p), 0);
-  const diferencia = pagoMixto || hayUSD ? totalPagado - saldo : null;
-  const vuelto = hayUSD && diferencia > 0.005 ? diferencia : null;
-  // Mixto: tiene que cubrir el saldo (sin dólares, justo; con dólares puede
-  // sobrar, y el vuelto solo sale de efectivo o dólares).
-  const mixtoInvalido =
-    pagoMixto &&
-    (diferencia < -0.01 ||
-      (diferencia > 0.01 && (!hayUSD || diferencia > enEfectivo + 0.01)));
-  const sinCotizacion = hayUSD && !cotizacion.disponible;
-
-  // Tarjetas: cuál y, en crédito, cuotas (el recargo se cobra aparte del saldo)
-  const recargoTotal =
-    Math.round(
-      pagos.reduce((acc, p) => acc + recargoTarjeta(p, tarjetas, pesosDe(p)).monto, 0) * 100,
-    ) / 100;
-  const faltaTarjeta = pagos.some(
-    (p) =>
-      (p.metodo === "debito" || p.metodo === "credito") &&
-      tarjetas.some((t) => t[p.metodo]) &&
-      !p.tarjeta_id,
-  );
   const cambiarTarjeta = (index, datos) =>
-    setPagos(pagos.map((p, i) => (i === index ? { ...p, ...datos } : p)));
+    setPagos(autocompletar(pagos.map((p, i) => (i === index ? { ...p, ...datos } : p)), index));
   // Mixto: efectivo y dólares una sola vez; tarjetas y transferencias, varias
   const usadoEnOtro = (metodo, index) =>
     MEDIOS_UNICOS.includes(metodo) && pagos.some((p, i) => i !== index && p.metodo === metodo);
@@ -1302,8 +1336,8 @@ function PagoModal({ reparacion, onClose, onSave }) {
     const libre = ["transferencia", "debito", "credito", "efectivo"].find(
       (m) => !usadoEnOtro(m, -1),
     );
-    const resto = Math.max(0, saldo - totalPagado);
-    setPagos([...pagos, { metodo: libre, monto: Math.round(resto * 100) / 100 }]);
+    const nuevo = { metodo: libre, monto: 0, tarjeta_id: "", cuotas: 1 };
+    setPagos([...pagos, { ...nuevo, monto: montoDeLinea(nuevo, Math.max(0, queda)) }]);
   };
 
   const handleSubmit = async (e) => {
@@ -1312,30 +1346,32 @@ function PagoModal({ reparacion, onClose, onSave }) {
       toast.error("Elegí la tarjeta con la que se paga");
       return;
     }
-    if (mixtoInvalido) {
-      toast.error(
-        `El total pagado (${formatCurrency(totalPagado)}) no coincide con el saldo (${formatCurrency(saldo)})`,
-      );
+    if (excede) {
+      toast.error("Los montos superan el saldo de la orden");
+      return;
+    }
+    if (pagoMixto && queda > 0.005) {
+      toast.error(`Falta cubrir ${formatCurrency(queda)} del saldo`);
       return;
     }
     if (sinCotizacion) {
       toast.error("No hay cotización del dólar disponible");
       return;
     }
-    // Lo que se aplica a la orden (con vuelto, el saldo justo) y lo que queda
-    const aplicado = Math.round(Math.min(totalPagado, saldo) * 100) / 100;
-    const queda = Math.round((saldo - aplicado) * 100) / 100;
+    // Lo que se cobra, lo que cubre de la orden y lo que queda
     const parcial = queda > 0.005;
-    if (!(aplicado > 0)) {
+    if (!(cubierto > 0)) {
       toast.error("Ingresá el monto que se cobra");
       return;
     }
+    const conAjuste = Math.abs(totalCobrado - cubierto) > 0.005;
     if (
       !(await confirmar({
         titulo: "Confirmar cobro",
-        mensaje: `¿Estás seguro de que querés registrar ${parcial ? "un pago parcial" : "el cobro"} de ${formatCurrency(aplicado)} de la orden ${reparacion.numero_orden}?`,
+        mensaje: `¿Estás seguro de que querés registrar ${parcial ? "un pago parcial" : "el cobro"} de ${formatCurrency(totalCobrado)} de la orden ${reparacion.numero_orden}?`,
         detalle:
           [
+            conAjuste && `Cubre ${formatCurrency(cubierto)} del saldo (con el descuento o recargo del medio de pago).`,
             parcial && `Queda un saldo de ${formatCurrency(queda)}.`,
             vuelto && `Vuelto: ${formatCurrency(vuelto)}.`,
           ]
@@ -1363,7 +1399,7 @@ function PagoModal({ reparacion, onClose, onSave }) {
       }
       toast.success(
         [
-          `Pago de ${formatCurrency(aplicado)} registrado.`,
+          `Pago de ${formatCurrency(totalCobrado)} registrado.`,
           parcial ? `Queda un saldo de ${formatCurrency(queda)}.` : "La orden quedó paga.",
           vuelto ? `Vuelto: ${formatCurrency(vuelto)}.` : "",
         ]
@@ -1394,10 +1430,21 @@ function PagoModal({ reparacion, onClose, onSave }) {
                 {formatCurrency(reparacion.precio_total || 0)}
               </span>
             </div>
+            {resumenPagosOrden(reparacion).ajuste !== 0 && (
+              <div className="flex justify-between text-sm">
+                <span className="text-gray-600">
+                  {resumenPagosOrden(reparacion).ajuste < 0 ? "Descuento" : "Recargo"} por medio de pago
+                </span>
+                <span className="font-medium text-gray-700">
+                  {resumenPagosOrden(reparacion).ajuste < 0 ? "- " : "+ "}
+                  {formatCurrency(Math.abs(resumenPagosOrden(reparacion).ajuste))}
+                </span>
+              </div>
+            )}
             <div className="flex justify-between text-sm">
               <span className="text-gray-600">Total pagado</span>
               <span className="font-medium text-green-700">
-                {formatCurrency(reparacion.total_pagado || 0)}
+                {formatCurrency(resumenPagosOrden(reparacion).pagado)}
               </span>
             </div>
             <div className="flex justify-between text-sm font-bold border-t border-gray-200 pt-1">
@@ -1464,10 +1511,24 @@ function PagoModal({ reparacion, onClose, onSave }) {
                 <CamposTarjeta
                   pago={pago}
                   tarjetas={tarjetas}
-                  base={pesosDe(pago)}
+                  cobrado={pesosDe(pago)}
                   onChange={(datos) => cambiarTarjeta(index, datos)}
                   className="col-span-2"
                 />
+                {pesosDe(pago) > 0 && cobros[index] && (
+                  <p className="col-span-2 text-xs text-gray-500">
+                    Cubre {formatCurrency(cobros[index].base)} del saldo
+                    {cobros[index].pct ? (
+                      <span className={cobros[index].pct < 0 ? "text-green-700" : "text-orange-600"}>
+                        {" "}
+                        · {cobros[index].pct < 0 ? "descuento" : "recargo"} {textoPct(cobros[index].pct)}
+                      </span>
+                    ) : (
+                      " · sin descuento"
+                    )}
+                    {!pagoMixto && cobros[index].pct ? ` · para saldar: ${esUSD(pago) ? formatUSD(paraSaldarUnico) : formatCurrency(cobros[index].paraSaldar)}` : ""}
+                  </p>
+                )}
                 {esUSD(pago) && (
                   <p className="col-span-2 text-xs text-gray-500">
                     Equivale a{" "}
@@ -1500,29 +1561,22 @@ function PagoModal({ reparacion, onClose, onSave }) {
           {pagoMixto && (
             <div
               className={`flex justify-between text-sm px-3 py-2 rounded-xl ${
-                !mixtoInvalido
-                  ? "bg-green-50 text-green-700"
-                  : diferencia > 0
-                    ? "bg-yellow-50 text-yellow-700"
-                    : "bg-red-50 text-red-700"
+                excede ? "bg-yellow-50 text-yellow-700" : queda > 0.005 ? "bg-red-50 text-red-700" : "bg-green-50 text-green-700"
               }`}
+              role="status"
             >
               <span className="inline-flex items-center gap-1">
-                {!mixtoInvalido ? (
+                {excede ? (
+                  "Excede el saldo"
+                ) : queda > 0.005 ? (
+                  "Falta cubrir del saldo"
+                ) : (
                   <>
                     <Check size={14} /> Monto correcto
                   </>
-                ) : diferencia > 0 ? (
-                  "Excede el saldo"
-                ) : (
-                  "Falta completar"
                 )}
               </span>
-              {mixtoInvalido && (
-                <span className="font-bold">
-                  {formatCurrency(Math.abs(diferencia))}
-                </span>
-              )}
+              {!excede && queda > 0.005 && <span className="font-bold">{formatCurrency(queda)}</span>}
             </div>
           )}
 
@@ -1541,7 +1595,7 @@ function PagoModal({ reparacion, onClose, onSave }) {
             >
               {loading
                 ? "Registrando..."
-                : `Cobrar ${formatCurrency(saldo + recargoTotal)}`}
+                : `Cobrar ${formatCurrency(totalCobrado)}`}
             </button>
           </div>
         </form>
@@ -2028,7 +2082,7 @@ function FilaReparacion({
                     <div className="flex justify-between text-xs font-bold border-t border-gray-100 pt-1 mt-1">
                       <span>Total pagado</span>
                       <span className="text-green-700">
-                        {formatCurrency(reparacion.total_pagado)}
+                        {formatCurrency(resumenPagosOrden(reparacion).pagado)}
                       </span>
                     </div>
                   </div>
@@ -2222,7 +2276,7 @@ function CardReparacionMobile({
               <div className="flex justify-between text-xs font-bold border-t border-gray-200 pt-1 mt-1">
                 <span>Total pagado</span>
                 <span className="text-green-700">
-                  {formatCurrency(reparacion.total_pagado)}
+                  {formatCurrency(resumenPagosOrden(reparacion).pagado)}
                 </span>
               </div>
             </div>

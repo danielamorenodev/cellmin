@@ -1,6 +1,6 @@
 from fastapi import APIRouter, HTTPException, Depends
 from app.database import get_db
-from app.models.sale import SaleCreate, DevolucionCreate
+from app.models.sale import SaleCreate, DevolucionCreate, PagoVenta
 from app.models.repair import EnvioEmail
 from app.utils.envio_comprobantes import preparar_destino, enviar_ticket
 from app.utils.auth import get_current_user
@@ -17,6 +17,7 @@ from app.utils.devoluciones import METODOS_DEVOLUCION, reparto_sugerido, armar_p
 from app.utils.cotizacion import cotizacion_venta
 from app.utils.idempotencia import resultado_previo, reclamar_clave, guardar_resultado, liberar_clave
 from app.utils.tarjetas import datos_tarjeta, texto_tarjeta
+from app.utils.cobro import config_cobro, factor_medio, redondear_cobro, tolerancia, fraccion_con_descuento
 from app.utils.personal import persona, ROLES_VENDEDOR
 from app.utils.pagos import (
     validar_medios_unicos,
@@ -81,11 +82,131 @@ async def get_sale(sale_id: str, current_user: dict = Depends(get_current_user))
         raise HTTPException(status_code=404, detail="Venta no encontrada")
     return {**sale, "_id": str(sale["_id"])}
 
-TIPOS_AJUSTE = ("ninguno", "descuento", "interes")
 
 
 def redondear(valor: float) -> float:
     return round(valor + 1e-9, 2)
+
+
+async def calcular_cobro(db, sale, items_finales):
+    """Total y pagos de una venta. Cada medio aplica su % (Medios de pago) o,
+    en crédito, el recargo del plan, sobre la parte del precio de lista que
+    cubre. Con un solo medio cubre toda la lista y el servidor calcula el
+    monto; en un pago mixto cada monto es lo que se cobra con ese medio (en
+    dólares, los dólares recibidos) y la suma tiene que cubrir la lista
+    (con dólares puede sobrar: es el vuelto, en pesos)."""
+    subtotal = redondear(sum(i["subtotal"] for i in items_finales))
+    cfg = await config_cobro(db)
+    redondeo, ajustes = cfg["redondeo"], cfg["ajustes"]
+    fraccion = fraccion_con_descuento(items_finales)
+
+    entradas = sale.pagos
+    if not entradas:
+        if sale.metodo_pago == USD:
+            raise HTTPException(status_code=400, detail="Indicá cuántos dólares se recibieron")
+        entradas = [PagoVenta(metodo=sale.metodo_pago, monto=0)]
+    for e in entradas:
+        if e.metodo not in METODOS_VALIDOS:
+            raise HTTPException(status_code=400, detail=f"Medio de pago inválido: {e.metodo}")
+    validar_medios_unicos([e.metodo for e in entradas])
+    cotizacion = await cotizacion_para_cobro(db) if any(e.metodo == USD for e in entradas) else None
+
+    filas = []
+    for e in entradas:
+        tarjeta = await datos_tarjeta(db, e.metodo, e.tarjeta_id, e.cuotas, 0)
+        f, pct = factor_medio(e.metodo, ajustes, tarjeta.get("recargo_pct", 0), fraccion)
+        filas.append({"metodo": e.metodo, "entrada": e.monto, "tarjeta": tarjeta, "f": f, "pct": pct})
+
+    vuelto = 0.0
+    if len(filas) == 1:
+        fila = filas[0]
+        fila["base"] = subtotal
+        if fila["metodo"] == USD:
+            if fila["entrada"] <= 0:
+                raise HTTPException(status_code=400, detail="Indicá cuántos dólares se recibieron")
+            fila["usd"] = redondear(fila["entrada"])
+            fila["monto"] = redondear(fila["usd"] * cotizacion)
+            fila["cobrado"] = redondear(subtotal * fila["f"])
+            if fila["monto"] < fila["cobrado"] - 0.01:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"Lo recibido ({formato_monto(fila['monto'])}) no alcanza para cubrir el total ({formato_monto(fila['cobrado'])})",
+                )
+            vuelto = redondear(fila["monto"] - fila["cobrado"]) if fila["monto"] > fila["cobrado"] + 0.01 else 0.0
+        else:
+            fila["cobrado"] = fila["monto"] = redondear_cobro(subtotal * fila["f"], redondeo, fila["metodo"], fila["pct"])
+    else:
+        if any(f["entrada"] <= 0 for f in filas):
+            raise HTTPException(status_code=400, detail="Cada medio de pago debe tener un monto mayor a 0")
+        for fila in filas:
+            if fila["metodo"] == USD:
+                fila["usd"] = redondear(fila["entrada"])
+                fila["monto"] = redondear(fila["usd"] * cotizacion)
+            else:
+                fila["monto"] = redondear(fila["entrada"])
+            fila["base"] = fila["monto"] / fila["f"]
+        en_pesos = [f for f in filas if f["metodo"] != USD]
+        dolares = next((f for f in filas if f["metodo"] == USD), None)
+        # Diferencia aceptada por el redondeo, en precio de lista
+        margen = max(tolerancia(redondeo, f["metodo"], f["pct"]) / f["f"] for f in en_pesos)
+        falta = subtotal - sum(f["base"] for f in filas)
+        if falta > margen:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Lo cobrado no alcanza: faltan {formato_monto(falta)} del precio de lista ({formato_monto(subtotal)})",
+            )
+        if falta < -margen:
+            exceso = -falta
+            if not dolares:
+                raise HTTPException(status_code=400, detail="Los montos superan el total a cobrar")
+            if exceso > dolares["base"] + 0.01:
+                raise HTTPException(
+                    status_code=400,
+                    detail="El vuelto solo puede salir de lo cobrado en efectivo o en dólares, no de tarjeta ni transferencia.",
+                )
+            dolares["base"] -= exceso
+            vuelto = redondear(exceso * dolares["f"])
+        else:
+            # Lo que no da justo por el redondeo lo absorbe el último medio en pesos
+            en_pesos[-1]["base"] += falta
+        for fila in filas:
+            fila["cobrado"] = redondear(fila["monto"] - vuelto) if fila is dolares else fila["monto"]
+
+    pagos_venta = []
+    descuento = interes = 0.0
+    for fila in filas:
+        base = redondear(fila["base"])
+        ajuste = redondear(fila["cobrado"] - base)
+        pv = {"metodo": fila["metodo"], "monto": fila["monto"], "base": base,
+              "ajuste_pct": fila["pct"], "ajuste": ajuste}
+        if fila["metodo"] == USD:
+            pv.update({"usd": fila["usd"], "cotizacion": cotizacion})
+        if fila["tarjeta"]:
+            pv.update(fila["tarjeta"])
+            pv["recargo"] = ajuste if fila["metodo"] == "credito" else 0.0
+        if fila["metodo"] != "credito":
+            if ajuste < 0:
+                descuento += -ajuste
+            else:
+                interes += ajuste
+        pagos_venta.append(pv)
+    total = redondear(sum(f["cobrado"] for f in filas))
+
+    def texto(p):
+        if p["metodo"] == USD:
+            return f"usd: {formato_usd(p['usd'])}"
+        tarjeta = texto_tarjeta(p)
+        return f"{p['metodo']}{' (' + tarjeta + ')' if tarjeta else ''}: {formato_monto(p['monto'])}"
+
+    if len(pagos_venta) > 1:
+        metodo_pago = " + ".join(texto(p) for p in pagos_venta)
+    elif pagos_venta[0].get("tarjeta"):
+        metodo_pago = f"{pagos_venta[0]['metodo']} ({texto_tarjeta(pagos_venta[0])})"
+    else:
+        metodo_pago = pagos_venta[0]["metodo"]
+    return (subtotal, redondear(descuento), redondear(interes), total, metodo_pago,
+            pagos_venta, vuelto, cotizacion)
+
 
 
 def formato_monto(monto: float) -> str:
@@ -107,11 +228,6 @@ async def create_sale(sale: SaleCreate, current_user: dict = Depends(get_current
     # 1. Validaciones básicas del pedido
     if not sale.items:
         raise HTTPException(status_code=400, detail="La venta no tiene productos")
-    if sale.tipo_ajuste not in TIPOS_AJUSTE:
-        raise HTTPException(status_code=400, detail="Tipo de ajuste inválido")
-    porcentaje = 0.0 if sale.tipo_ajuste == "ninguno" else sale.porcentaje_ajuste
-    if porcentaje < 0 or porcentaje > 100:
-        raise HTTPException(status_code=400, detail="El porcentaje debe estar entre 0 y 100")
 
     # Toda venta se registra en una caja, y esa caja define la sucursal: de ahí
     # sale el stock y ahí entra el dinero. El cajero vende en la caja que abrió
@@ -174,6 +290,8 @@ async def create_sale(sale: SaleCreate, current_user: dict = Depends(get_current
             # Costo al momento de la venta: la rentabilidad no cambia si después sube el costo
             "precio_costo": costo,
         }
+        if producto.get("sin_descuento_medio"):
+            final["sin_descuento"] = True  # no lleva descuento por medio de pago
 
         # Celulares: un IMEI válido y distinto por cada unidad vendida
         if producto.get("pide_imei"):
@@ -203,115 +321,17 @@ async def create_sale(sale: SaleCreate, current_user: dict = Depends(get_current
                 detail=f"Stock insuficiente para '{nombre_por_clave[clave]}'. Disponible: {stock_por_clave[clave]}, solicitado: {cantidad}",
             )
 
-    # 3. Calcular totales en el servidor
-    subtotal = redondear(sum(i["subtotal"] for i in items_finales))
-    monto_ajuste = redondear(subtotal * porcentaje / 100)
-    descuento = monto_ajuste if sale.tipo_ajuste == "descuento" else 0
-    interes = monto_ajuste if sale.tipo_ajuste == "interes" else 0
-    total = redondear(subtotal - descuento + interes)
+    # 3. y 4. Totales y pagos, calculados en el servidor: cada medio aplica
+    #    su descuento o recargo sobre la parte del precio de lista que cubre
+    (subtotal, descuento, interes, total, metodo_pago, pagos_venta,
+     vuelto, cotizacion) = await calcular_cobro(db, sale, items_finales)
 
     # Si los precios cambiaron mientras se armaba la venta, avisar en vez de cobrar otro monto
     if abs(total - sale.total) > 0.01:
         raise HTTPException(
             status_code=409,
-            detail=f"El total cambió porque se actualizaron los precios. Total actual: {formato_monto(total)}. Revisá la venta y confirmá de nuevo.",
+            detail=f"El total cambió porque se actualizaron los precios o los descuentos. Total actual: {formato_monto(total)}. Revisá la venta y confirmá de nuevo.",
         )
-
-    # 4. Validar el pago y armar el texto del medio de pago
-    #    Con medio "usd" el monto del pago es en dólares: se convierte a pesos
-    #    con la cotización del servidor y la diferencia con el total es el
-    #    vuelto, que se entrega en pesos.
-    vuelto = 0.0
-    cotizacion = None
-    if sale.pagos:
-        for p in sale.pagos:
-            if p.metodo not in METODOS_VALIDOS:
-                raise HTTPException(status_code=400, detail=f"Medio de pago inválido: {p.metodo}")
-        validar_medios_unicos([p.metodo for p in sale.pagos])
-        usa_usd = any(p.metodo == USD for p in sale.pagos)
-        if usa_usd:
-            cotizacion = await cotizacion_para_cobro(db)
-
-        if len(sale.pagos) == 1 and not usa_usd:
-            metodo_pago = sale.pagos[0].metodo
-            pagos_venta = [{"metodo": metodo_pago, "monto": total}]
-        else:
-            if any(p.monto <= 0 for p in sale.pagos):
-                raise HTTPException(status_code=400, detail="Cada medio de pago debe tener un monto mayor a 0")
-            pagos_venta = []
-            for p in sale.pagos:
-                if p.metodo == USD:
-                    usd = redondear(p.monto)
-                    pagos_venta.append({
-                        "metodo": USD,
-                        "monto": redondear(usd * cotizacion),
-                        "usd": usd,
-                        "cotizacion": cotizacion,
-                    })
-                else:
-                    pagos_venta.append({"metodo": p.metodo, "monto": redondear(p.monto)})
-            pagado = redondear(sum(p["monto"] for p in pagos_venta))
-
-            if not usa_usd:
-                if abs(pagado - total) > 0.01:
-                    raise HTTPException(
-                        status_code=400,
-                        detail=f"El total pagado ({formato_monto(pagado)}) no coincide con el total ({formato_monto(total)})",
-                    )
-            else:
-                if pagado < total - 0.01:
-                    raise HTTPException(
-                        status_code=400,
-                        detail=f"Lo recibido ({formato_monto(pagado)}) no alcanza para cubrir el total ({formato_monto(total)})",
-                    )
-                if pagado > total + 0.01:
-                    vuelto = redondear(pagado - total)
-                    en_efectivo = sum(p["monto"] for p in pagos_venta if p["metodo"] in ("efectivo", USD))
-                    if vuelto > en_efectivo + 0.01:
-                        raise HTTPException(
-                            status_code=400,
-                            detail="El vuelto solo puede salir de lo cobrado en efectivo o en dólares, no de tarjeta ni transferencia.",
-                        )
-
-            def texto_pago(p):
-                if p["metodo"] == USD:
-                    return f"usd: {formato_usd(p['usd'])}"
-                return f"{p['metodo']}: {formato_monto(p['monto'])}"
-
-            if len(pagos_venta) > 1:
-                metodo_pago = " + ".join(texto_pago(p) for p in pagos_venta)
-            else:
-                metodo_pago = USD
-    else:
-        if sale.metodo_pago == USD:
-            raise HTTPException(status_code=400, detail="Indicá cuántos dólares se recibieron")
-        if sale.metodo_pago not in METODOS_VALIDOS:
-            raise HTTPException(status_code=400, detail="Medio de pago inválido")
-        metodo_pago = sale.metodo_pago
-        pagos_venta = [{"metodo": metodo_pago, "monto": total}]
-
-    # 4b. Tarjetas: cuál se usó, cuotas y recargo. El recargo se suma a lo
-    #     que se cobra en esa tarjeta y al total de la venta.
-    if sale.pagos:
-        for entrada, pv in zip(sale.pagos, pagos_venta):
-            extra = await datos_tarjeta(db, pv["metodo"], entrada.tarjeta_id, entrada.cuotas, pv["monto"])
-            if extra:
-                pv.update(extra)
-                pv["monto"] = redondear(pv["monto"] + extra["recargo"])
-        recargo_tarjeta = redondear(sum(pv.get("recargo", 0) for pv in pagos_venta))
-        if recargo_tarjeta or any(pv.get("tarjeta") for pv in pagos_venta):
-            total = redondear(total + recargo_tarjeta)
-
-            def texto_con_tarjeta(p):
-                if p["metodo"] == USD:
-                    return f"usd: {formato_usd(p['usd'])}"
-                tarjeta = texto_tarjeta(p)
-                return f"{p['metodo']}{' (' + tarjeta + ')' if tarjeta else ''}: {formato_monto(p['monto'])}"
-
-            if len(pagos_venta) > 1:
-                metodo_pago = " + ".join(texto_con_tarjeta(p) for p in pagos_venta)
-            elif pagos_venta[0].get("tarjeta"):
-                metodo_pago = f"{pagos_venta[0]['metodo']} ({texto_tarjeta(pagos_venta[0])})"
 
     # 4c. Vendedor: el elegido o, si no se eligió, quien registra la venta
     vendedor = await persona(db, sale.vendedor_id or current_user["user_id"], ROLES_VENDEDOR, "vendedor")
@@ -327,7 +347,7 @@ async def create_sale(sale: SaleCreate, current_user: dict = Depends(get_current
         return previa["resultado"]
     try:
         respuesta = await _registrar_venta(
-            db, sale, current_user, items_finales, subtotal, porcentaje, descuento,
+            db, sale, current_user, items_finales, subtotal, descuento,
             interes, total, metodo_pago, pagos_venta, vuelto, cotizacion, caja_cobro, sucursal, vendedor,
         )
     except Exception:
@@ -341,7 +361,7 @@ async def create_sale(sale: SaleCreate, current_user: dict = Depends(get_current
     return respuesta
 
 
-async def _registrar_venta(db, sale, current_user, items_finales, subtotal, porcentaje, descuento,
+async def _registrar_venta(db, sale, current_user, items_finales, subtotal, descuento,
                            interes, total, metodo_pago, pagos_venta, vuelto, cotizacion, caja_cobro, sucursal, vendedor):
     # Reservar el stock ANTES de registrar nada. El descuento es atómico y
     # condicional: si otra venta se llevó mientras tanto las últimas unidades,
@@ -363,7 +383,7 @@ async def _registrar_venta(db, sale, current_user, items_finales, subtotal, porc
 
     try:
         return await _guardar_venta(
-            db, sale, current_user, items_finales, subtotal, porcentaje, descuento,
+            db, sale, current_user, items_finales, subtotal, descuento,
             interes, total, metodo_pago, pagos_venta, vuelto, cotizacion, caja_cobro, sucursal, vendedor,
         )
     except Exception:
@@ -373,19 +393,18 @@ async def _registrar_venta(db, sale, current_user, items_finales, subtotal, porc
         raise
 
 
-async def _guardar_venta(db, sale, current_user, items_finales, subtotal, porcentaje, descuento,
+async def _guardar_venta(db, sale, current_user, items_finales, subtotal, descuento,
                          interes, total, metodo_pago, pagos_venta, vuelto, cotizacion, caja_cobro, sucursal, vendedor):
     numero = await get_next_number(db, "ventas", "V-")
     new_sale = {
         "cliente_id": sale.cliente_id,
         "items": items_finales,
         "subtotal": subtotal,
-        "tipo_ajuste": sale.tipo_ajuste,
-        "porcentaje_ajuste": porcentaje,
+        # Descuentos y recargos por medio de pago (el detalle, en cada pago)
         "descuento": descuento,
         "interes": interes,
         "total": total,
-        "recargo_tarjeta": redondear(sum(p.get("recargo", 0) for p in pagos_venta)),
+        "recargo_tarjeta": redondear(sum(p.get("recargo", 0) for p in pagos_venta if p["metodo"] == "credito")),
         "metodo_pago": metodo_pago,
         "pagos": pagos_venta,
         "vuelto": vuelto,

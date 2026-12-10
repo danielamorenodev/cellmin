@@ -396,7 +396,8 @@ async def get_reparaciones_report(current_user: dict = Depends(get_current_user)
 
     reparaciones = await db.reparaciones.find({}).to_list(None)
     total_facturado = sum(r.get("precio_total", 0) for r in reparaciones if r.get("estado") == "entregada")
-    total_cobrado = sum(r.get("total_pagado", 0) for r in reparaciones)
+    # Lo cobrado de verdad (con los descuentos por medio de pago; sin el recargo de la tarjeta)
+    total_cobrado = sum(p.get("monto", 0) for r in reparaciones for p in r.get("pagos", []))
     total_pendiente = sum(r.get("saldo_pendiente", 0) for r in reparaciones if r.get("estado") not in ["entregada", "cancelada"])
     total_canceladas = await db.reparaciones.count_documents({"estado": "cancelada"})
 

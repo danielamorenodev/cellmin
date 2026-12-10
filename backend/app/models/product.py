@@ -46,6 +46,8 @@ class ProductCreate(BaseModel):
     stock_sucursal: Optional[Dict[str, int]] = None
     stock_minimo_sucursal: Optional[Dict[str, int]] = None
     pide_imei: bool = False  # celulares: al venderlo hay que cargar el IMEI de cada unidad
+    # No lleva descuento por medio de pago (por ejemplo, un producto en oferta)
+    sin_descuento_medio: bool = False
     activo: bool = True
 
     @field_validator("nombre")
@@ -65,6 +67,7 @@ class ProductUpdate(BaseModel):
     unidad_medida: Optional[str] = None
     tiene_variantes: Optional[bool] = None
     pide_imei: Optional[bool] = None
+    sin_descuento_medio: Optional[bool] = None
     variantes: Optional[List[Variante]] = None
     precio_costo: Optional[float] = Field(default=None, ge=0)
     precio_venta: Optional[float] = Field(default=None, ge=0)

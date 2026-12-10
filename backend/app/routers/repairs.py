@@ -20,6 +20,11 @@ from app.utils.pagos import (
     movimiento_vuelto,
     redondear,
 )
+from app.utils.cobro import config_cobro, factor_medio, redondear_cobro, tolerancia
+
+
+def formato_pesos(n: float) -> str:
+    return "$ " + f"{n:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
 
 router = APIRouter()
 
@@ -77,33 +82,55 @@ def validar_cambio_estado(actual: str, nuevo: str):
 
 async def planear_cobro(db, metodo: str, monto: float, saldo: float, tarjeta_id=None, cuotas=None) -> dict:
     """Cómo se registra un cobro (seña o saldo) de una reparación.
-    En medios comunes el monto es en pesos. Con "usd" el monto es en dólares:
-    se convierte con la cotización del servidor, lo que supere el saldo se
-    devuelve como vuelto en pesos."""
+    "monto" es lo que se cobra con ese medio (en "usd", los dólares recibidos).
+    Cada medio aplica su descuento o recargo (Medios de pago; en crédito, el
+    del plan): lo cobrado cubre (monto / factor) del saldo, que se lleva en
+    precio de lista. Con dólares, lo que supere el saldo es vuelto en pesos.
+    Devuelve "base" (lo que cubre del saldo), "monto" (lo cobrado, sin el
+    recargo de la tarjeta, que va en "recargo"), "monto_caja" y "vuelto"."""
+    cfg = await config_cobro(db)
+    tarjeta = await datos_tarjeta(db, metodo, tarjeta_id, cuotas, 0)
+    f, pct = factor_medio(metodo, cfg["ajustes"], tarjeta.get("recargo_pct", 0))
+    vuelto = 0.0
     if metodo != USD:
-        if monto > saldo + 0.01:
+        cobrado = redondear(monto)
+        base = cobrado / f
+        margen = tolerancia(cfg["redondeo"], metodo, pct) / f
+        if base > saldo + margen:
+            con_medio = redondear_cobro(saldo * f, cfg["redondeo"], metodo, pct)
             raise HTTPException(
                 status_code=400,
-                detail=f"El monto supera el saldo pendiente ($ {saldo:,.2f})".replace(",", "X").replace(".", ",").replace("X", "."),
+                detail=f"El monto supera el saldo pendiente: con este medio el saldo se cobra {formato_pesos(con_medio)}",
             )
-        # Con tarjeta: el recargo de las cuotas se cobra aparte del saldo
-        tarjeta = await datos_tarjeta(db, metodo, tarjeta_id, cuotas, monto)
-        return {
-            "monto": monto,
-            "monto_caja": redondear(monto + tarjeta.get("recargo", 0)),
-            "vuelto": 0.0,
-            "extra": tarjeta,
-        }
-    cotizacion = await cotizacion_para_cobro(db)
-    usd = redondear(monto)
-    pesos = redondear(usd * cotizacion)
-    cubierto = min(pesos, saldo)
-    vuelto = redondear(pesos - cubierto) if pesos > saldo + 0.01 else 0.0
+        if saldo - base <= margen:
+            base = saldo  # lo que no da justo por el redondeo
+        monto_caja = cobrado
+        extra = {}
+    else:
+        cotizacion = await cotizacion_para_cobro(db)
+        usd = redondear(monto)
+        pesos = redondear(usd * cotizacion)
+        base = pesos / f
+        cobrado = pesos
+        if base > saldo - 0.01:
+            base = saldo
+            cobrado = redondear(saldo * f)
+            vuelto = redondear(pesos - cobrado) if pesos > cobrado + 0.01 else 0.0
+        monto_caja = pesos
+        extra = {"usd": usd, "cotizacion": cotizacion, "vuelto": vuelto}
+    base = redondear(base)
+    ajuste = redondear(cobrado - base)
+    extra.update({"base": base, "ajuste_pct": pct, "ajuste": ajuste})
+    if tarjeta:
+        extra.update(tarjeta)
+        # En crédito, lo que se suma por las cuotas va como recargo de la tarjeta
+        extra["recargo"] = ajuste if metodo == "credito" else 0.0
     return {
-        "monto": redondear(cubierto),
-        "monto_caja": pesos,
+        "base": base,
+        "monto": base if metodo == "credito" else cobrado,
+        "monto_caja": monto_caja,
         "vuelto": vuelto,
-        "extra": {"usd": usd, "cotizacion": cotizacion, "vuelto": vuelto},
+        "extra": extra,
     }
 
 
@@ -262,8 +289,6 @@ async def create_repair(repair: RepairCreate, current_user: dict = Depends(get_c
             raise HTTPException(status_code=400, detail="Medio de pago inválido")
         if sena["monto"] <= 0:
             raise HTTPException(status_code=400, detail="La seña debe ser mayor a 0")
-        if sena["metodo"] != USD and sena["monto"] > precio_total:
-            raise HTTPException(status_code=400, detail="La seña no puede superar el total de la reparación")
         caja = await caja_abierta_del_usuario(db, current_user)
         if not caja:
             raise HTTPException(status_code=400, detail="Debe haber una caja abierta para cobrar la seña")
@@ -274,10 +299,10 @@ async def create_repair(repair: RepairCreate, current_user: dict = Depends(get_c
     pagos = []
     total_pagado = 0
     if sena:
-        total_pagado = plan_sena["monto"]
+        total_pagado = plan_sena["base"]
         pagos.append({
             "monto": plan_sena["monto"],
-            "tipo": "total" if plan_sena["monto"] >= precio_total else "seña",
+            "tipo": "total" if plan_sena["base"] >= precio_total - 0.005 else "seña",
             "metodo": sena["metodo"],
             **plan_sena["extra"],
             "usuario_id": current_user["user_id"],
@@ -458,8 +483,8 @@ async def add_payment(repair_id: str, pago: Pago, current_user: dict = Depends(g
         "usuario_id": current_user["user_id"],
         "fecha": datetime.utcnow()
     }
-    total_pagado = repair.get("total_pagado", 0) + plan["monto"]
-    saldo = repair.get("precio_total", 0) - total_pagado
+    total_pagado = redondear(repair.get("total_pagado", 0) + plan["base"])
+    saldo = redondear(repair.get("precio_total", 0) - total_pagado)
 
     # Solo si nadie cobró mientras tanto (dos cobros a la vez no pueden pasar el total)
     actualizado = await db.reparaciones.update_one(

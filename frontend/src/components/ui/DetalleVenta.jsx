@@ -138,18 +138,18 @@ export default function DetalleVenta({ venta, cliente }) {
 
         <div className="bg-gray-50 rounded-xl p-4 space-y-2">
           <div className="flex justify-between text-sm text-gray-600">
-            <span>Subtotal</span>
+            <span>Subtotal (precio de lista)</span>
             <span>{formatCurrency(subtotalItems)}</span>
           </div>
           {descuento > 0 && (
             <div className="flex justify-between text-sm text-green-700">
-              <span>Descuento</span>
+              <span>Descuento por medio de pago</span>
               <span>- {formatCurrency(descuento)}</span>
             </div>
           )}
           {interes > 0.01 && (
             <div className="flex justify-between text-sm text-orange-500">
-              <span>Interés</span>
+              <span>{venta.recargo_tarjeta > 0 ? "Recargos (medio de pago y tarjeta)" : "Recargo por medio de pago"}</span>
               <span>+ {formatCurrency(interes)}</span>
             </div>
           )}

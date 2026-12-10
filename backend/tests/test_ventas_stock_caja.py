@@ -164,21 +164,22 @@ def test_sin_caja_abierta_no_se_puede_vender(client, cajero, producto):
     assert _stock(client, producto["id"]) == 5
 
 
-def test_precio_y_descuento_los_calcula_el_servidor(client, cajero, producto):
+def test_precio_y_descuento_los_calcula_el_servidor(client, admin, cajero, producto):
     _abrir_caja(client, cajero)
     # Un total armado en el navegador que no coincide con los precios reales se rechaza
     r = _vender(client, cajero, producto, total=1)
     assert r.status_code == 409
-    # 10 % de descuento sobre 2 × 10.000 = 18.000
-    r = _vender(client, cajero, producto, cantidad=2, total=18000,
-                tipo_ajuste="descuento", porcentaje_ajuste=10)
+    # 10 % de descuento en efectivo (Medios de pago) sobre 2 × 10.000 = 18.000
+    assert client.put("/api/precios/ajustes", headers=admin["headers"], json={"efectivo": -10}).status_code == 200
+    r = _vender(client, cajero, producto, cantidad=2, total=18000)
     assert r.status_code == 200, r.text
     assert r.json()["total"] == 18000
 
 
-def test_recargo_en_porcentaje(client, cajero, producto):
+def test_recargo_en_porcentaje(client, admin, cajero, producto):
     _abrir_caja(client, cajero)
-    r = _vender(client, cajero, producto, total=11000, tipo_ajuste="interes", porcentaje_ajuste=10)
+    assert client.put("/api/precios/ajustes", headers=admin["headers"], json={"transferencia": 10}).status_code == 200
+    r = _vender(client, cajero, producto, total=11000, pagos=[{"metodo": "transferencia", "monto": 0}])
     assert r.status_code == 200, r.text
     assert r.json()["total"] == 11000
 

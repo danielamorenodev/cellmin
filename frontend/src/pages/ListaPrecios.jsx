@@ -11,8 +11,10 @@ import { useAuth } from "../context/AuthContext";
 import { formatCurrency, formatUSD, mensajeError } from "../utils/helpers";
 import {
   MEDIOS_CONTADO,
-  conAjuste,
-  conPlan,
+  precioMedio,
+  precioPlan,
+  precioBillete,
+  pctPara,
   textoAjuste,
   textoPlan,
   filasLista,
@@ -48,7 +50,8 @@ export default function ListaPrecios() {
   const [productos, setProductos] = useState([]);
   const [categorias, setCategorias] = useState([]);
   const [tarjetas, setTarjetas] = useState([]);
-  const [ajustes, setAjustes] = useState({ efectivo: 0, transferencia: 0, debito: 0 });
+  const [cfg, setCfg] = useState({ ajustes: { efectivo: 0, transferencia: 0, debito: 0, usd: 0 }, redondeo: 10 });
+  const ajustes = cfg.ajustes;
   const [cotizacion, setCotizacion] = useState(null);
 
   const [busqueda, setBusqueda] = useState("");
@@ -73,7 +76,7 @@ export default function ListaPrecios() {
         // Por defecto, la tarjeta con más planes de cuotas (la primera, si empatan)
         const conMasPlanes = credito.reduce((mejor, x) => (!mejor || x.planes.length > mejor.planes.length ? x : mejor), null);
         setTarjetaId(conMasPlanes?.id || "");
-        setAjustes(a);
+        setCfg({ ajustes: { efectivo: a.efectivo, transferencia: a.transferencia, debito: a.debito, usd: a.usd }, redondeo: a.redondeo });
         setCotizacion(cot?.disponible ? cot.venta : null);
       })
       .catch((e) => toast.error(mensajeError(e, "No se pudo cargar la lista de precios")))
@@ -112,11 +115,15 @@ export default function ListaPrecios() {
 
   const exportar = () => {
     if (!filtradas.length) return toast.error("No hay productos para exportar");
-    exportarListaExcel({ filas: filtradas, ajustes, tarjetas, cotizacion });
+    exportarListaExcel({ filas: filtradas, cfg, tarjetas, cotizacion });
     toast.success(`Lista exportada (${filtradas.length} ${filtradas.length === 1 ? "producto" : "productos"})`);
   };
 
-  const resumenAjustes = MEDIOS_CONTADO.map((m) => `${m.label} ${textoAjuste(ajustes[m.id]) || "sin ajuste"}`).join(" · ");
+  const resumenAjustes =
+    [...MEDIOS_CONTADO, { id: "usd", label: "Dólares" }]
+      .map((m) => `${m.label} ${textoAjuste(ajustes[m.id]) || "sin ajuste"}`)
+      .join(" · ") + (cfg.redondeo ? ` · Redondeo a ${formatCurrency(cfg.redondeo).replace(",00", "")}` : "");
+  const columnas = 2 + MEDIOS_CONTADO.length + 1 + planes.length;
 
   return (
     <div className="space-y-6">
@@ -228,7 +235,7 @@ export default function ListaPrecios() {
                 <th rowSpan={2} className="px-3 py-2 text-right align-bottom font-medium border-l border-gray-200">
                   Lista
                 </th>
-                <th colSpan={MEDIOS_CONTADO.length} className="px-3 pt-2 pb-1 text-center font-semibold text-gray-600 border-l border-gray-200">
+                <th colSpan={MEDIOS_CONTADO.length + 1} className="px-3 pt-2 pb-1 text-center font-semibold text-gray-600 border-l border-gray-200">
                   Contado
                 </th>
                 {tarjeta && (
@@ -245,6 +252,11 @@ export default function ListaPrecios() {
                     <Ajuste pct={ajustes[m.id]} />
                   </th>
                 ))}
+                <th className="px-3 pb-2 text-right font-medium align-top whitespace-nowrap">
+                  Dólares (US$)
+                  <br />
+                  <Ajuste pct={ajustes.usd} />
+                </th>
                 {planes.map((p, i) => (
                   <th
                     key={p.cuotas}
@@ -260,13 +272,13 @@ export default function ListaPrecios() {
             <tbody className="divide-y divide-gray-50">
               {cargando ? (
                 <tr>
-                  <td colSpan={2 + MEDIOS_CONTADO.length + planes.length} className="text-center py-10 text-gray-400">
+                  <td colSpan={columnas} className="text-center py-10 text-gray-400">
                     Cargando...
                   </td>
                 </tr>
               ) : tabla.filas.length === 0 ? (
                 <tr>
-                  <td colSpan={2 + MEDIOS_CONTADO.length + planes.length} className="text-center py-10 text-gray-400">
+                  <td colSpan={columnas} className="text-center py-10 text-gray-400">
                     No hay productos con esos filtros
                   </td>
                 </tr>
@@ -276,6 +288,14 @@ export default function ListaPrecios() {
                     <td className="px-4 py-2.5 sticky left-0 bg-white group-hover:bg-gray-50 z-10 min-w-[220px] max-w-[320px]">
                       <p className="font-medium text-gray-800 leading-snug">
                         {f.producto}
+                        {f.sin_descuento && (
+                          <span
+                            title="No aplica descuento por medio de pago"
+                            className="ml-1.5 align-middle text-[10px] font-semibold text-amber-700 bg-amber-50 rounded px-1"
+                          >
+                            Sin descuento
+                          </span>
+                        )}
                         {f.en_usd && (
                           <span className="ml-1.5 align-middle text-[10px] font-semibold text-blue-700 bg-blue-50 rounded px-1">US$</span>
                         )}
@@ -294,11 +314,14 @@ export default function ListaPrecios() {
                           i === 0 ? "border-l border-gray-100" : ""
                         }`}
                       >
-                        {dinero(conAjuste(base(f), ajustes[m.id]))}
+                        {dinero(precioMedio(f, m.id, cfg, enUsd))}
                       </td>
                     ))}
+                    <td className="px-3 py-2.5 text-right tabular-nums whitespace-nowrap text-gray-800">
+                      {precioBillete(f, cfg, cotizacion) != null ? formatUSD(precioBillete(f, cfg, cotizacion)) : "—"}
+                    </td>
                     {planes.map((p, i) => {
-                      const r = conPlan(base(f), p);
+                      const r = precioPlan(f, p, cfg, enUsd);
                       return (
                         <td
                           key={p.cuotas}
@@ -353,23 +376,32 @@ export default function ListaPrecios() {
                   <p className="font-semibold text-gray-900 tabular-nums">{dinero(base(f))}</p>
                 </div>
               </div>
-              <dl className="mt-3 grid grid-cols-3 gap-2 text-center">
+              <dl className="mt-3 grid grid-cols-2 gap-2 text-center">
                 {MEDIOS_CONTADO.map((m) => (
                   <div key={m.id} className="bg-gray-50 rounded-lg py-1.5">
                     <dt className="text-[11px] text-gray-500 leading-tight">
                       {m.label}
-                      <span className="block">{textoAjuste(ajustes[m.id]) || "sin ajuste"}</span>
+                      <span className="block">{textoAjuste(pctPara(f, m.id, ajustes)) || "sin ajuste"}</span>
                     </dt>
-                    <dd className="text-sm font-medium text-gray-800 tabular-nums">{dinero(conAjuste(base(f), ajustes[m.id]))}</dd>
+                    <dd className="text-sm font-medium text-gray-800 tabular-nums">{dinero(precioMedio(f, m.id, cfg, enUsd))}</dd>
                   </div>
                 ))}
+                <div className="bg-gray-50 rounded-lg py-1.5">
+                  <dt className="text-[11px] text-gray-500 leading-tight">
+                    Dólares
+                    <span className="block">{textoAjuste(pctPara(f, "usd", ajustes)) || "sin ajuste"}</span>
+                  </dt>
+                  <dd className="text-sm font-medium text-gray-800 tabular-nums">
+                    {precioBillete(f, cfg, cotizacion) != null ? formatUSD(precioBillete(f, cfg, cotizacion)) : "—"}
+                  </dd>
+                </div>
               </dl>
               {tarjeta && (
                 <div className="mt-3">
                   <p className="text-[11px] uppercase text-gray-500 mb-1">Crédito · {tarjeta.nombre}</p>
                   <ul className="divide-y divide-gray-100 text-sm">
                     {planes.map((p) => {
-                      const r = conPlan(base(f), p);
+                      const r = precioPlan(f, p, cfg, enUsd);
                       return (
                         <li key={p.cuotas} className="flex justify-between py-1 tabular-nums">
                           <span className="text-gray-600">
