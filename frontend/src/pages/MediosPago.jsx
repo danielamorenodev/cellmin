@@ -387,7 +387,7 @@ function AjustesMedios() {
             <tr>
               <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Medio de pago</th>
               <th className="px-6 py-3 text-xs font-medium text-gray-500 uppercase">Ajuste</th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Ejemplo</th>
+              <th className="col-num px-6 py-3 text-xs font-medium text-gray-500 uppercase">Ejemplo</th>
               <th className="px-6 py-3 text-xs font-medium text-gray-500 uppercase">Acciones</th>
             </tr>
           </thead>
@@ -400,7 +400,7 @@ function AjustesMedios() {
                   <td className="col-centro px-6 py-4">
                     <EtiquetaAjuste pct={ajustes[m.id]} />
                   </td>
-                  <td className="px-6 py-4 text-sm text-gray-600">
+                  <td className="col-num px-6 py-4 text-sm text-gray-600 whitespace-nowrap">
                     {ej.lista} → <span className="font-medium text-gray-800">{ej.final}</span>
                   </td>
                   <td className="col-acc px-6 py-4">
