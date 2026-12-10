@@ -336,7 +336,12 @@ export default function Reportes() {
                     <ResponsiveContainer width="100%" height={200}>
                       <PieChart>
                         <Pie
-                          data={ventasData.por_metodo}
+                          data={ventasData.por_metodo
+                            .filter((m) => m.total > 0.005)
+                            .map((m) => ({
+                              ...m,
+                              metodo: { efectivo: "Efectivo", transferencia: "Transferencia", debito: "Débito", credito: "Crédito", usd: "Dólares", mixto: "Mixto (anteriores)" }[m.metodo] || m.metodo,
+                            }))}
                           dataKey="total"
                           nameKey="metodo"
                           cx="50%"
@@ -346,7 +351,7 @@ export default function Reportes() {
                             `${metodo} ${(percent * 100).toFixed(0)}%`
                           }
                         >
-                          {ventasData.por_metodo.map((_, i) => (
+                          {ventasData.por_metodo.filter((m) => m.total > 0.005).map((_, i) => (
                             <Cell key={i} fill={COLORES[i % COLORES.length]} />
                           ))}
                         </Pie>

@@ -74,3 +74,41 @@ def resumen_pagos_orden(r: dict):
     pagado = sum(p.get("monto", 0) for p in pagos)
     ajuste = sum(p.get("ajuste", 0) for p in pagos if p.get("metodo") != "credito")
     return redondear(pagado), redondear(ajuste)
+
+
+def precio_pagado_unitario(sale, item) -> float:
+    """Lo que pagó el cliente por unidad. Los recargos (medio de pago y
+    tarjeta) se reparten entre todos los productos en proporción; el
+    descuento por medio de pago, solo entre los que lo llevaron (no entre los
+    marcados "sin descuento")."""
+    if not item.get("cantidad"):
+        return 0
+    items = sale.get("items", [])
+    suma = sum(i.get("subtotal", 0) for i in items)
+    if suma <= 0:
+        return 0
+    descuento = sale.get("descuento", 0) or 0
+    recargos = sale.get("total", 0) - (suma - descuento)
+    con_descuento = sum(i.get("subtotal", 0) for i in items if not i.get("sin_descuento"))
+    sub = item.get("subtotal", 0)
+    pagado = sub + recargos * sub / suma
+    if descuento and con_descuento > 0 and not item.get("sin_descuento"):
+        pagado -= descuento * sub / con_descuento
+    return pagado / item["cantidad"]
+
+
+def cobrado_por_medio(v: dict) -> dict:
+    """{medio: lo cobrado} de una venta (el vuelto en pesos sale de lo
+    cobrado en dólares o, si no hubo, en efectivo). Suma el total."""
+    pagos = v.get("pagos") or []
+    if not pagos:
+        metodo = (v.get("metodo_pago") or "efectivo").split(" (")[0]
+        return {("mixto" if "+" in metodo else metodo): v.get("total", 0)}
+    res = {}
+    for p in pagos:
+        res[p["metodo"]] = res.get(p["metodo"], 0) + (p.get("monto", 0) or 0)
+    vuelto = v.get("vuelto", 0) or 0
+    if vuelto:
+        medio = USD if USD in res else "efectivo"
+        res[medio] = res.get(medio, 0) - vuelto
+    return res

@@ -1,12 +1,12 @@
 from fastapi import APIRouter, HTTPException, Depends
 from app.database import get_db
-from app.models.cash_register import CashOpen, CashClose, CashMovement, MontoPorMetodo
+from app.models.cash_register import CashOpen, CashClose, CashMovement
 from app.utils.auth import get_current_user
 from app.utils.permissions import check_permission
 from bson import ObjectId
 from datetime import datetime
 from app.utils.logger import registrar_auditoria
-from app.utils.cajas import caja_propia, exigir_caja_propia, exigir_dueno_o_admin, es_admin, puede_sucursal, dia_local, nombre_sucursal, caja_para_vender
+from app.utils.cajas import caja_propia, exigir_caja_propia, exigir_dueno_o_admin, puede_sucursal, dia_local, nombre_sucursal, caja_para_vender
 from app.utils.stock import validar_sucursal
 from app.utils.efectivo import exigir_efectivo
 from app.utils.pagos import USD, cotizacion_para_cobro, pagos_de_venta, redondear

@@ -134,7 +134,6 @@ async def ciclo_automatico(get_db, cada_minutos: int = 30):
     """Corre mientras el servidor está encendido: si la actualización
     automática está activa, trae el valor de lunes a sábado de 9 a 21 h."""
     import asyncio
-    from datetime import timedelta
     from app.utils.cajas import ZONA_AR
     from app.utils.logger import log_errores
     while True:

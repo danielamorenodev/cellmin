@@ -1,7 +1,7 @@
 from fastapi import APIRouter, HTTPException, Depends
 from app.database import get_db
 from app.models.repair import RepairCreate, RepairUpdate, Pago, EnvioEmail
-from app.utils.envio_comprobantes import preparar_destino, enviar_orden, buscar_cliente
+from app.utils.envio_comprobantes import preparar_destino, enviar_orden
 from app.utils.auth import get_current_user
 from app.utils.permissions import check_permission
 from bson import ObjectId
@@ -315,7 +315,7 @@ async def create_repair(repair: RepairCreate, current_user: dict = Depends(get_c
         "precio_total": precio_total,
         "pagos": pagos,
         "total_pagado": total_pagado,
-        "saldo_pendiente": precio_total - total_pagado,
+        "saldo_pendiente": redondear(precio_total - total_pagado),
         "tecnico_id": None,
         "usuario_id": current_user["user_id"],
         "fecha_ingreso": datetime.utcnow(),
@@ -377,7 +377,7 @@ async def update_repair(repair_id: str, repair: RepairUpdate, current_user: dict
         if precio_total < total_pagado - 0.01:
             raise HTTPException(status_code=400, detail="El nuevo presupuesto no puede ser menor a lo que el cliente ya pagó.")
         update_data["precio_total"] = precio_total
-        update_data["saldo_pendiente"] = precio_total - total_pagado
+        update_data["saldo_pendiente"] = redondear(precio_total - total_pagado)
 
     if "fecha_estimada_entrega" in update_data:
         update_data["fecha_estimada_entrega"] = validar_fecha_estimada(update_data["fecha_estimada_entrega"])

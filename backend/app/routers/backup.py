@@ -3,7 +3,6 @@ from app.database import get_db
 from app.utils.auth import get_current_user
 from app.utils.permissions import check_permission
 from datetime import datetime
-import json
 
 router = APIRouter()
 

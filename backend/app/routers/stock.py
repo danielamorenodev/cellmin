@@ -7,7 +7,7 @@ from bson import ObjectId
 from datetime import datetime
 from app.utils.logger import registrar_auditoria
 from app.utils.cajas import rango_periodo
-from app.utils.stock import completar, stock_en, minimo_en, validar_sucursal, aplicar_delta, descontar_stock, bajo_minimo, SUCURSALES, marcar_modificado
+from app.utils.stock import completar, stock_en, validar_sucursal, aplicar_delta, descontar_stock, bajo_minimo, SUCURSALES, marcar_modificado
 
 router = APIRouter()
 

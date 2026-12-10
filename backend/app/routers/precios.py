@@ -6,7 +6,7 @@ descuento y positivo, recargo, sobre el precio de lista. Los dólares en
 billete son un medio aparte. El crédito usa los planes de cuotas de cada
 tarjeta (Medios de pago). También se guarda a cuánto se redondea lo cobrado
 cuando hay un ajuste. Lo edita el administrador; lo leen todos."""
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field, field_validator
 
 from app.database import get_db

@@ -155,3 +155,19 @@ def test_reparacion_redondeo_salda_la_orden(client, admin, cajero):
     r = client.post(f"/api/repairs/{o['id']}/pago", headers=cajero["headers"], json={"monto": 30000, "tipo": "total", "metodo": "efectivo"})
     assert r.status_code == 200, r.text
     assert r.json()["saldo_pendiente"] == 0
+
+
+def test_devolucion_de_producto_sin_descuento(client, admin, cajero):
+    _ajustes(client, admin, efectivo=-10, redondeo=0)
+    con = _producto(client, admin, stock1=10, precio=10000, nombre="Funda")
+    sin = _producto(client, admin, stock1=10, precio=10000, nombre="Oferta")
+    client.put(f"/api/products/{sin['id']}", headers=admin["headers"], json={"sin_descuento_medio": True})
+    _abrir_caja(client, cajero)
+    r = _venta(client, cajero, [(con, 1), (sin, 1)], 19000, [{"metodo": "efectivo", "monto": 19000}])
+    assert r.status_code == 200, r.text
+    url = f"/api/sales/{r.json()['id']}/devolucion"
+    # El producto sin descuento se pagó entero (10.000); el otro, con el 10 % (9.000)
+    d = client.post(url, headers=cajero["headers"], json={"motivo": "x", "items": [{"indice": 1, "cantidad": 1}]})
+    assert d.status_code == 200 and d.json()["monto"] == 10000, d.text
+    d = client.post(url, headers=cajero["headers"], json={"motivo": "x", "items": [{"indice": 0, "cantidad": 1}]})
+    assert d.status_code == 200 and d.json()["monto"] == 9000, d.text

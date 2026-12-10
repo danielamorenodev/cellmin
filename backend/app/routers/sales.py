@@ -17,7 +17,7 @@ from app.utils.devoluciones import METODOS_DEVOLUCION, reparto_sugerido, armar_p
 from app.utils.cotizacion import cotizacion_venta
 from app.utils.idempotencia import resultado_previo, reclamar_clave, guardar_resultado, liberar_clave
 from app.utils.tarjetas import datos_tarjeta, texto_tarjeta
-from app.utils.cobro import config_cobro, factor_medio, redondear_cobro, tolerancia, fraccion_con_descuento
+from app.utils.cobro import config_cobro, factor_medio, redondear_cobro, tolerancia, fraccion_con_descuento, precio_pagado_unitario
 from app.utils.personal import persona, ROLES_VENDEDOR
 from app.utils.pagos import (
     validar_medios_unicos,
@@ -614,14 +614,6 @@ def devuelto_por_item(sale) -> list:
             if 0 <= it["indice"] < len(devueltas):
                 devueltas[it["indice"]] += it["cantidad"]
     return devueltas
-
-
-def precio_pagado_unitario(sale, item) -> float:
-    """Lo que pagó el cliente por unidad: el precio con el descuento o el
-    recargo de la venta repartido en proporción."""
-    suma = sum(i.get("subtotal", 0) for i in sale.get("items", [])) or 0
-    factor = (sale.get("total", 0) / suma) if suma > 0 else 1
-    return (item.get("subtotal", 0) / item["cantidad"]) * factor if item.get("cantidad") else 0
 
 
 @router.post("/{sale_id}/devolucion")

@@ -3,11 +3,12 @@ from fastapi import APIRouter, Depends
 from app.database import get_db
 from app.utils.auth import get_current_user
 from app.utils.permissions import check_permission
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 from bson import ObjectId
 from fastapi import HTTPException
 from app.utils.cajas import inicio_dia_local, dia_local, rango_periodo
 from app.utils.devoluciones import pagos_de_devolucion
+from app.utils.cobro import cobrado_por_medio, precio_pagado_unitario
 
 
 router = APIRouter()
@@ -194,11 +195,9 @@ async def get_ventas_report(
     for v in ventas_completadas:
         dia = dia_local(v["fecha"])
         por_dia[dia] = por_dia.get(dia, 0) + v["total"]
-        metodo = v.get("metodo_pago", "efectivo")
-        if "+" in metodo:
-            metodo = "mixto"
-        metodo = metodo.split(" (")[0]  # "credito (Visa 3 cuotas)" -> "credito"
-        por_metodo[metodo] = por_metodo.get(metodo, 0) + v["total"]
+        # Cada parte por el medio con que se cobró (una venta mixta suma en cada medio)
+        for metodo, monto in cobrado_por_medio(v).items():
+            por_metodo[metodo] = round(por_metodo.get(metodo, 0) + monto, 2)
         suc = v.get("sucursal", "sucursal_1")
         por_sucursal[suc] = por_sucursal.get(suc, 0) + v["total"]
         nombre = v.get("vendedor_nombre") or "Sin registrar"
@@ -245,26 +244,25 @@ async def get_productos_vendidos(
     check_permission(current_user["role"], "*")
     db = get_db()
     fecha_desde, fecha_hasta = rango_periodo(periodo, desde, hasta)
-    pipeline = [
-        {"$match": {"estado": "completada", "fecha": {"$gte": fecha_desde, "$lte": fecha_hasta}}},
-        {"$unwind": "$items"},
-        {"$group": {
-            "_id": {"producto": "$items.producto_id", "variante": "$items.variante_nombre"},
-            "nombre": {"$first": "$items.nombre_producto"},
-            "cantidad": {"$sum": "$items.cantidad"},
-            "total": {"$sum": "$items.subtotal"},
-            "ventas": {"$addToSet": "$_id"},
-        }},
-    ]
+    # Lo vendido de cada producto, a lo que pagó el cliente (con el descuento o
+    # recargo del medio de pago), como se restan las devoluciones
     vendidos = {}
-    async for g in db.ventas.aggregate(pipeline):
-        pid = g["_id"]["producto"]
-        fila = vendidos.setdefault(pid, {"nombre": g["nombre"], "cantidad": 0, "total": 0.0, "ventas": set(), "variantes": []})
-        fila["cantidad"] += g["cantidad"]
-        fila["total"] += g["total"] or 0
-        fila["ventas"].update(str(v) for v in g["ventas"])
-        if g["_id"].get("variante"):
-            fila["variantes"].append({"nombre": g["_id"]["variante"], "cantidad": g["cantidad"]})
+    ventas = db.ventas.find({"estado": "completada", "fecha": {"$gte": fecha_desde, "$lte": fecha_hasta}},
+                            {"items": 1, "total": 1, "descuento": 1})
+    async for v in ventas:
+        for item in v.get("items", []):
+            pid = item["producto_id"]
+            fila = vendidos.setdefault(pid, {"nombre": item["nombre_producto"], "cantidad": 0, "total": 0.0,
+                                             "ventas": set(), "variantes": []})
+            fila["cantidad"] += item["cantidad"]
+            fila["total"] += precio_pagado_unitario(v, item) * item["cantidad"]
+            fila["ventas"].add(str(v["_id"]))
+            if item.get("variante_nombre"):
+                var = next((x for x in fila["variantes"] if x["nombre"] == item["variante_nombre"]), None)
+                if var:
+                    var["cantidad"] += item["cantidad"]
+                else:
+                    fila["variantes"].append({"nombre": item["variante_nombre"], "cantidad": item["cantidad"]})
 
     # Las devoluciones del período restan unidades y monto
     for d in await devoluciones_en(db, fecha_desde, fecha_hasta):

@@ -16,11 +16,20 @@ import { confirmar } from "../../utils/confirmar";
 import { ventasService } from "../../services/ventas.service";
 import InputNumero from "./InputNumero";
 
-// Lo que pagó el cliente por unidad: con el descuento o recargo de la venta repartido
+// Lo que pagó el cliente por unidad (como el servidor): los recargos se
+// reparten entre todos los productos; el descuento por medio de pago, solo
+// entre los que lo llevaron (no entre los "sin descuento").
 const precioPagado = (venta, item) => {
-  const suma = (venta.items || []).reduce((s, i) => s + (i.subtotal || 0), 0);
-  const factor = suma > 0 ? venta.total / suma : 1;
-  return item.cantidad ? (item.subtotal / item.cantidad) * factor : 0;
+  if (!item.cantidad) return 0;
+  const items = venta.items || [];
+  const suma = items.reduce((s, i) => s + (i.subtotal || 0), 0);
+  if (suma <= 0) return 0;
+  const descuento = venta.descuento || 0;
+  const recargos = venta.total - (suma - descuento);
+  const conDescuento = items.filter((i) => !i.sin_descuento).reduce((s, i) => s + (i.subtotal || 0), 0);
+  let pagado = item.subtotal + (recargos * item.subtotal) / suma;
+  if (descuento && conDescuento > 0 && !item.sin_descuento) pagado -= (descuento * item.subtotal) / conDescuento;
+  return pagado / item.cantidad;
 };
 
 const redondear = (n) => Math.round((n + 1e-9) * 100) / 100;
