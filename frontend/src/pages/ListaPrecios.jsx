@@ -158,8 +158,8 @@ export default function ListaPrecios() {
 
       {/* Filtros y opciones */}
       <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-4 space-y-3">
-        <div className="flex flex-wrap gap-3 items-end">
-          <div className="relative flex-1 min-w-[220px]">
+        <div className="barra-filtros flex flex-wrap gap-3 items-end">
+          <div className="buscador relative flex-1 min-w-[220px]">
             <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
             <input
               type="search"
@@ -170,7 +170,7 @@ export default function ListaPrecios() {
               className={`${CAMPO} w-full pl-9`}
             />
           </div>
-          <select value={categoria} onChange={(e) => setCategoria(e.target.value)} aria-label="Categoría" className={CAMPO}>
+          <select value={categoria} onChange={(e) => setCategoria(e.target.value)} aria-label="Categoría" className={`ancho-completo ${CAMPO}`}>
             <option value="">Todas las categorías</option>
             {categoriasUsadas.map((c) => (
               <option key={c} value={c}>
@@ -179,7 +179,7 @@ export default function ListaPrecios() {
             ))}
           </select>
           {tarjetas.length > 0 && (
-            <label className="flex items-center gap-2 text-sm text-gray-600">
+            <label className="ancho-completo flex items-center gap-2 text-sm text-gray-600 whitespace-nowrap">
               Crédito con
               <select
                 value={tarjeta?.id || ""}

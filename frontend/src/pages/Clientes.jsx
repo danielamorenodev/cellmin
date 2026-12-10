@@ -278,8 +278,8 @@ export default function Clientes() {
       </div>
 
       {/* Buscador */}
-      <div className="flex gap-2">
-        <div className="relative flex-1">
+      <div className="barra-filtros flex flex-wrap gap-2">
+        <div className="buscador relative flex-1">
           <Search
             size={18}
             className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500"

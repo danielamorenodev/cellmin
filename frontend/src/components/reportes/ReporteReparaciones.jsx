@@ -214,8 +214,8 @@ export default function ReporteReparaciones({ periodo, desde: desdeP, hasta: has
       <div className="bg-white rounded-2xl shadow-sm border border-gray-100">
         <div className="p-4 space-y-3">
           <h3 className="font-semibold text-gray-700">Historial de reparaciones</h3>
-          <div className="flex flex-wrap gap-2">
-            <div className="relative flex-1 min-w-48">
+          <div className="barra-filtros flex flex-wrap gap-2">
+            <div className="buscador relative flex-1 min-w-48">
               <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
               <input
                 value={filtro.cliente}

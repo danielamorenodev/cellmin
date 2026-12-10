@@ -458,8 +458,8 @@ export default function MediosPago() {
       </h2>
 
       {/* Filtros */}
-      <div className="flex flex-wrap gap-2">
-        <div className="relative flex-1 min-w-48">
+      <div className="barra-filtros flex flex-wrap gap-2">
+        <div className="buscador relative flex-1 min-w-48">
           <Search size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500" />
           <input
             type="text"
@@ -503,7 +503,7 @@ export default function MediosPago() {
       ) : (
         <>
           {/* Desktop */}
-          <div className="hidden md:block bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+          <div className="hidden lg:block bg-white rounded-2xl shadow-sm border border-gray-100 overflow-x-auto">
             <table className="w-full">
               <thead className="bg-gray-50 border-b border-gray-100">
                 <tr>
@@ -548,8 +548,8 @@ export default function MediosPago() {
             </table>
           </div>
 
-          {/* Mobile */}
-          <div className="md:hidden space-y-3">
+          {/* Celular y tablet: tarjetas */}
+          <div className="lg:hidden grid gap-3 sm:grid-cols-2">
             {tabla.filas.map((t) => (
               <div key={t.id} className="bg-white rounded-2xl p-4 shadow-sm border border-gray-100">
                 <div className="flex items-center justify-between mb-3">

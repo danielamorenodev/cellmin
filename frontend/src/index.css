@@ -100,3 +100,28 @@ table td.col-acc:not([colspan]) > .flex:not(.flex-col) {
 .overflow-hidden:has(> table) {
   overflow-x: auto;
 }
+
+/* Buscador + filtros en el celular: el buscador a todo el ancho y los filtros
+   debajo, de a dos por renglón y del mismo tamaño */
+@media (max-width: 639px) {
+  .barra-filtros > .buscador {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+  .barra-filtros > :not(.buscador) {
+    flex: 1 1 calc(50% - 0.5rem);
+    min-width: 0;
+  }
+  .barra-filtros > .ancho-completo {
+    flex-basis: 100%;
+  }
+  .barra-filtros > select,
+  .barra-filtros > input,
+  .barra-filtros > label > select {
+    width: 100%;
+  }
+  .barra-filtros > label > select {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+}

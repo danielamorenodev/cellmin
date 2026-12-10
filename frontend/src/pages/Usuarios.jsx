@@ -350,8 +350,8 @@ export default function Usuarios() {
       </div>
 
       {/* Filtros */}
-      <div className="flex flex-wrap gap-2">
-        <div className="relative flex-1 min-w-48">
+      <div className="barra-filtros flex flex-wrap gap-2">
+        <div className="buscador relative flex-1 min-w-48">
           <Search
             size={18}
             className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500"
@@ -399,16 +399,16 @@ export default function Usuarios() {
       ) : (
         <>
           {/* Desktop */}
-          <div className="hidden md:block bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+          <div className="hidden lg:block bg-white rounded-2xl shadow-sm border border-gray-100 overflow-x-auto">
             <table className="w-full">
               <thead className="bg-gray-50 border-b border-gray-100">
                 <tr>
-                  <ThOrdenable campo="nombre" tabla={tabla} className="px-6 py-3">Nombre</ThOrdenable>
-                  <ThOrdenable campo="usuario" tabla={tabla} className="px-6 py-3">Usuario</ThOrdenable>
-                  <ThOrdenable campo="rol" tabla={tabla} className="px-6 py-3">Rol</ThOrdenable>
-                  <ThOrdenable campo="sucursal" tabla={tabla} className="px-6 py-3">Sucursal</ThOrdenable>
-                  <ThOrdenable campo="estado" tabla={tabla} className="px-6 py-3">Estado</ThOrdenable>
-                  <th className="px-6 py-3 text-xs font-medium text-gray-500 uppercase">
+                  <ThOrdenable campo="nombre" tabla={tabla} className="px-4 lg:px-6 py-3">Nombre</ThOrdenable>
+                  <ThOrdenable campo="usuario" tabla={tabla} className="px-4 lg:px-6 py-3">Usuario</ThOrdenable>
+                  <ThOrdenable campo="rol" tabla={tabla} className="px-4 lg:px-6 py-3">Rol</ThOrdenable>
+                  <ThOrdenable campo="sucursal" tabla={tabla} className="px-4 lg:px-6 py-3">Sucursal</ThOrdenable>
+                  <ThOrdenable campo="estado" tabla={tabla} className="px-4 lg:px-6 py-3">Estado</ThOrdenable>
+                  <th className="px-4 lg:px-6 py-3 text-xs font-medium text-gray-500 uppercase">
                     Acciones
                   </th>
                 </tr>
@@ -421,7 +421,7 @@ export default function Usuarios() {
                       key={usuario.id}
                       className="hover:bg-gray-50 transition-[background-color]"
                     >
-                      <td className="px-6 py-4">
+                      <td className="px-4 lg:px-6 py-4">
                         <div className="flex items-center gap-3">
                           <div className="w-9 h-9 bg-blue-100 rounded-full flex items-center justify-center">
                             <span className="text-blue-600 font-medium text-sm">
@@ -429,7 +429,7 @@ export default function Usuarios() {
                             </span>
                           </div>
                           <div>
-                            <span className="font-medium text-gray-800">
+                            <span className="font-medium text-gray-800 whitespace-nowrap">
                               {usuario.nombre}
                             </span>
                             {!usuario.activo && (
@@ -440,24 +440,24 @@ export default function Usuarios() {
                           </div>
                         </div>
                       </td>
-                      <td className="px-6 py-4 text-sm text-gray-600">
+                      <td className="px-4 lg:px-6 py-4 text-sm text-gray-600">
                         {usuario.usuario}
                       </td>
-                      <td className="col-centro px-6 py-4">
+                      <td className="col-centro px-4 lg:px-6 py-4">
                         <span
                           className={`px-2 py-1 rounded-lg text-xs font-medium ${rolInfo.color}`}
                         >
                           {rolInfo.label}
                         </span>
                       </td>
-                      <td className="px-6 py-4 text-sm text-gray-600">
+                      <td className="px-4 lg:px-6 py-4 text-sm text-gray-600 whitespace-nowrap">
                         {usuario.sucursales?.length > 1
                           ? "Ambas sucursales"
                           : usuario.sucursales?.[0] === "sucursal_1"
                             ? "Sucursal 1"
                             : "Sucursal 2"}
                       </td>
-                      <td className="col-centro px-6 py-4">
+                      <td className="col-centro px-4 lg:px-6 py-4">
                         <span
                           className={`px-2 py-1 rounded-lg text-xs font-medium ${
                             usuario.activo
@@ -468,7 +468,7 @@ export default function Usuarios() {
                           {usuario.activo ? "Activo" : "Inactivo"}
                         </span>
                       </td>
-                      <td className="col-acc px-6 py-4 ">
+                      <td className="col-acc px-4 lg:px-6 py-4 ">
                         <MenuAcciones acciones={construirAcciones(usuario)} />
                       </td>
                     </tr>
@@ -478,8 +478,8 @@ export default function Usuarios() {
             </table>
           </div>
 
-          {/* Mobile */}
-          <div className="md:hidden space-y-3">
+          {/* Celular y tablet: tarjetas */}
+          <div className="lg:hidden grid gap-3 sm:grid-cols-2">
             {tabla.filas.map((usuario) => {
               const rolInfo = getRolInfo(usuario.rol);
               return (
