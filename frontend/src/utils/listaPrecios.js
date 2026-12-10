@@ -163,7 +163,8 @@ export function exportarListaExcel({ filas, cfg, tarjetas, cotizacion }) {
     `Al ${hoy}` +
     (cotizacion ? ` · Dólar $ ${cotizacion.toLocaleString("es-AR")}` : "") +
     " · " +
-    MEDIOS_CONFIG.map((m) => `${m.label} ${textoAjuste(ajustes[m.id]) || "sin ajuste"}`).join(" · ") +
+    (MEDIOS_CONFIG.filter((m) => textoAjuste(ajustes[m.id])).map((m) => `${m.label} ${textoAjuste(ajustes[m.id])}`).join(" · ") ||
+      "Contado a precio de lista") +
     (cfg.redondeo ? ` · Redondeo a $ ${cfg.redondeo.toLocaleString("es-AR")}` : "");
   const usados = new Set();
   const wb = XLSX.utils.book_new();
@@ -173,11 +174,11 @@ export function exportarListaExcel({ filas, cfg, tarjetas, cotizacion }) {
     "Producto",
     "Variante",
     "Categoría",
-    "Lista $",
+    "Precio de lista $",
     ...MEDIOS_CONTADO.map((m) => `${m.label} $`),
     "Dólares (billete) US$",
   ];
-  if (hayUsd) encabezados.push("Lista US$", ...MEDIOS_CONTADO.map((m) => `${m.label} US$`));
+  if (hayUsd) encabezados.push("Precio de lista US$", ...MEDIOS_CONTADO.map((m) => `${m.label} US$`));
   encabezados.push("Sin descuento");
   const datos = filas.map((f) => {
     const fila = [
@@ -207,7 +208,7 @@ export function exportarListaExcel({ filas, cfg, tarjetas, cotizacion }) {
   // Una hoja por tarjeta de crédito
   for (const t of tarjetas) {
     const planes = t.planes;
-    const enc = ["Producto", "Variante", "Lista $"];
+    const enc = ["Producto", "Variante", "Precio de lista $"];
     for (const p of planes) {
       if (p.cuotas > 1) enc.push(`${textoPlan(p.cuotas)}: cuota $`);
       enc.push(`${textoPlan(p.cuotas)}: total $`);
@@ -223,7 +224,7 @@ export function exportarListaExcel({ filas, cfg, tarjetas, cotizacion }) {
       if (hayUsd) for (const p of planes) fila.push(f.lista_usd != null ? precioPlan(f, p, cfg, true).total : "");
       return fila;
     });
-    const recargos = planes.map((p) => `${textoPlan(p.cuotas)} ${textoAjuste(p.recargo) || "sin recargo"}`).join(" · ");
+    const recargos = planes.map((p) => `${textoPlan(p.cuotas)} ${textoAjuste(p.recargo) || "sin interés"}`).join(" · ");
     XLSX.utils.book_append_sheet(
       wb,
       hoja(

@@ -28,18 +28,33 @@ import { useTabla } from "../hooks/useTabla";
 const CAMPO =
   "px-3 py-2 border border-gray-300 rounded-xl text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500";
 
-// Etiqueta del ajuste: verde si es descuento, ámbar si es recargo
-function Ajuste({ pct }) {
+// Etiqueta del ajuste debajo del título de cada columna: verde si es
+// descuento, ámbar si es recargo. Sin ajuste no se muestra nada (en crédito,
+// "Sin interés"). Siempre ocupa una línea, para que los títulos queden parejos.
+function Ajuste({ pct, credito = false }) {
   const texto = textoAjuste(pct);
-  if (!texto) return <span className="block text-[11px] font-normal normal-case text-gray-400">sin ajuste</span>;
+  let contenido = null;
+  if (texto)
+    contenido = (
+      <span
+        className={`px-1.5 py-px rounded text-[11px] font-semibold ${
+          pct < 0 ? "bg-green-50 text-green-700" : "bg-amber-50 text-amber-700"
+        }`}
+      >
+        {texto}
+      </span>
+    );
+  else if (credito)
+    contenido = <span className="px-1.5 py-px rounded text-[11px] font-semibold bg-blue-50 text-blue-700">Sin interés</span>;
+  return <span className="mt-1 flex justify-end h-[18px]">{contenido}</span>;
+}
+
+// Título de un grupo de columnas (Contado / Crédito), con una línea abajo
+function TituloGrupo({ children, color }) {
   return (
-    <span
-      className={`inline-block mt-0.5 px-1.5 rounded text-[11px] font-semibold normal-case ${
-        pct < 0 ? "bg-green-50 text-green-700" : "bg-amber-50 text-amber-700"
-      }`}
-    >
-      {texto}
-    </span>
+    <div className={`mx-3 pb-1.5 border-b-2 ${color} text-center text-[11px] font-semibold uppercase tracking-wider text-gray-600`}>
+      {children}
+    </div>
   );
 }
 
@@ -119,10 +134,11 @@ export default function ListaPrecios() {
     toast.success(`Lista exportada (${filtradas.length} ${filtradas.length === 1 ? "producto" : "productos"})`);
   };
 
+  const conAjuste = [...MEDIOS_CONTADO, { id: "usd", label: "Dólares" }].filter((m) => textoAjuste(ajustes[m.id]));
   const resumenAjustes =
-    [...MEDIOS_CONTADO, { id: "usd", label: "Dólares" }]
-      .map((m) => `${m.label} ${textoAjuste(ajustes[m.id]) || "sin ajuste"}`)
-      .join(" · ") + (cfg.redondeo ? ` · Redondeo a ${formatCurrency(cfg.redondeo).replace(",00", "")}` : "");
+    (conAjuste.length
+      ? conAjuste.map((m) => `${m.label} ${textoAjuste(ajustes[m.id])}`).join(" · ")
+      : "Contado a precio de lista") + (cfg.redondeo && conAjuste.length ? ` · Redondeo a ${formatCurrency(cfg.redondeo).replace(",00", "")}` : "");
   const columnas = 2 + MEDIOS_CONTADO.length + 1 + planes.length;
 
   return (
@@ -206,7 +222,7 @@ export default function ListaPrecios() {
           <p>
             <Tag size={13} className="inline -mt-0.5 mr-1" />
             {resumenAjustes}
-            {tarjeta && ` · Crédito ${tarjeta.nombre}: ${planes.map((p) => `${textoPlan(p.cuotas)} ${textoAjuste(p.recargo) || "sin recargo"}`).join(", ")}`}
+            {tarjeta && ` · Crédito ${tarjeta.nombre}: ${planes.map((p) => `${textoPlan(p.cuotas)} ${textoAjuste(p.recargo) || "sin interés"}`).join(", ")}`}
             {cotizacion && ` · Dólar ${formatCurrency(cotizacion)}`}
           </p>
           {esAdmin && (
@@ -228,43 +244,49 @@ export default function ListaPrecios() {
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
-              <tr className="bg-gray-50 border-b border-gray-100 text-xs text-gray-500 uppercase">
-                <th rowSpan={2} className="px-4 py-2 text-left align-bottom font-medium sticky left-0 bg-gray-50 z-10 min-w-[220px]">
+              <tr className="bg-gray-50">
+                <th
+                  rowSpan={2}
+                  className="celda-sub px-4 py-3 text-left align-bottom text-[11px] font-semibold uppercase tracking-wider text-gray-600 sticky left-0 bg-gray-50 z-10 min-w-[220px] border-b border-gray-200"
+                >
                   Producto
                 </th>
-                <th rowSpan={2} className="px-3 py-2 text-right align-bottom font-medium border-l border-gray-200">
-                  Lista
+                <th
+                  rowSpan={2}
+                  className="px-4 py-3 text-right align-bottom text-[11px] font-semibold uppercase tracking-wider text-gray-600 whitespace-nowrap border-b border-gray-200 border-l border-gray-100"
+                >
+                  Precio de lista
                 </th>
-                <th colSpan={MEDIOS_CONTADO.length + 1} className="px-3 pt-2 pb-1 text-center font-semibold text-gray-600 border-l border-gray-200">
-                  Contado
+                <th colSpan={MEDIOS_CONTADO.length + 1} className="pt-3 font-normal border-l border-gray-100">
+                  <TituloGrupo color="border-green-300">Contado</TituloGrupo>
                 </th>
                 {tarjeta && (
-                  <th colSpan={planes.length} className="px-3 pt-2 pb-1 text-center font-semibold text-gray-600 border-l border-gray-200">
-                    Crédito · {tarjeta.nombre}
+                  <th colSpan={planes.length} className="pt-3 font-normal border-l border-gray-100">
+                    <TituloGrupo color="border-blue-300">Crédito · {tarjeta.nombre}</TituloGrupo>
                   </th>
                 )}
               </tr>
-              <tr className="bg-gray-50 border-b border-gray-200 text-xs text-gray-500 uppercase">
-                {MEDIOS_CONTADO.map((m, i) => (
-                  <th key={m.id} className={`px-3 pb-2 text-right font-medium align-top ${i === 0 ? "border-l border-gray-200" : ""}`}>
-                    {m.label}
-                    <br />
+              <tr className="bg-gray-50 border-b border-gray-200">
+                {[...MEDIOS_CONTADO, { id: "usd", label: "Dólares" }].map((m, i) => (
+                  <th
+                    key={m.id}
+                    className={`celda-sub px-3 pt-2 pb-2.5 text-right align-top text-xs font-medium text-gray-700 whitespace-nowrap ${
+                      i === 0 ? "border-l border-gray-100" : ""
+                    }`}
+                  >
+                    {m.id === "usd" ? "Dólares (US$)" : m.label}
                     <Ajuste pct={ajustes[m.id]} />
                   </th>
                 ))}
-                <th className="px-3 pb-2 text-right font-medium align-top whitespace-nowrap">
-                  Dólares (US$)
-                  <br />
-                  <Ajuste pct={ajustes.usd} />
-                </th>
                 {planes.map((p, i) => (
                   <th
                     key={p.cuotas}
-                    className={`px-3 pb-2 text-right font-medium align-top whitespace-nowrap ${i === 0 ? "border-l border-gray-200" : ""}`}
+                    className={`celda-sub px-3 pt-2 pb-2.5 text-right align-top text-xs font-medium text-gray-700 whitespace-nowrap ${
+                      i === 0 ? "border-l border-gray-100" : ""
+                    }`}
                   >
                     {textoPlan(p.cuotas)}
-                    <br />
-                    <Ajuste pct={p.recargo} />
+                    <Ajuste pct={p.recargo} credito />
                   </th>
                 ))}
               </tr>
@@ -372,7 +394,7 @@ export default function ListaPrecios() {
                   )}
                 </div>
                 <div className="text-right shrink-0">
-                  <p className="text-[11px] uppercase text-gray-500">Lista</p>
+                  <p className="text-[11px] uppercase text-gray-500">Precio de lista</p>
                   <p className="font-semibold text-gray-900 tabular-nums">{dinero(base(f))}</p>
                 </div>
               </div>
@@ -381,7 +403,7 @@ export default function ListaPrecios() {
                   <div key={m.id} className="bg-gray-50 rounded-lg py-1.5">
                     <dt className="text-[11px] text-gray-500 leading-tight">
                       {m.label}
-                      <span className="block">{textoAjuste(pctPara(f, m.id, ajustes)) || "sin ajuste"}</span>
+                      <span className="block h-4">{textoAjuste(pctPara(f, m.id, ajustes))}</span>
                     </dt>
                     <dd className="text-sm font-medium text-gray-800 tabular-nums">{dinero(precioMedio(f, m.id, cfg, enUsd))}</dd>
                   </div>
@@ -389,7 +411,7 @@ export default function ListaPrecios() {
                 <div className="bg-gray-50 rounded-lg py-1.5">
                   <dt className="text-[11px] text-gray-500 leading-tight">
                     Dólares
-                    <span className="block">{textoAjuste(pctPara(f, "usd", ajustes)) || "sin ajuste"}</span>
+                    <span className="block h-4">{textoAjuste(pctPara(f, "usd", ajustes))}</span>
                   </dt>
                   <dd className="text-sm font-medium text-gray-800 tabular-nums">
                     {precioBillete(f, cfg, cotizacion) != null ? formatUSD(precioBillete(f, cfg, cotizacion)) : "—"}
@@ -405,7 +427,7 @@ export default function ListaPrecios() {
                       return (
                         <li key={p.cuotas} className="flex justify-between py-1 tabular-nums">
                           <span className="text-gray-600">
-                            {textoPlan(p.cuotas)} {textoAjuste(p.recargo)}
+                            {textoPlan(p.cuotas)} {textoAjuste(p.recargo) || "sin interés"}
                           </span>
                           <span className="text-gray-800">
                             {p.cuotas > 1 ? `${p.cuotas} × ${dinero(r.cuota)}` : dinero(r.total)}

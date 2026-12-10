@@ -403,7 +403,7 @@ export default function Usuarios() {
             <table className="w-full">
               <thead className="bg-gray-50 border-b border-gray-100">
                 <tr>
-                  <ThOrdenable campo="nombre" tabla={tabla} className="px-6 py-3">Usuario</ThOrdenable>
+                  <ThOrdenable campo="nombre" tabla={tabla} className="px-6 py-3">Nombre</ThOrdenable>
                   <ThOrdenable campo="usuario" tabla={tabla} className="px-6 py-3">Usuario</ThOrdenable>
                   <ThOrdenable campo="rol" tabla={tabla} className="px-6 py-3">Rol</ThOrdenable>
                   <ThOrdenable campo="sucursal" tabla={tabla} className="px-6 py-3">Sucursal</ThOrdenable>

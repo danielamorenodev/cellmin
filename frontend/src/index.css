@@ -81,7 +81,7 @@ table td.col-acc:not([colspan]) > .flex:not(.flex-col) {
   }
   /* .celda-sub: celda que queda primera en su fila solo porque las de la
      izquierda ocupan varias filas (rowSpan); no lleva el margen del borde */
-  main table th:first-child,
+  main table th:first-child:not(.celda-sub),
   main table td:first-child:not(.celda-sub) {
     padding-left: 1rem;
   }

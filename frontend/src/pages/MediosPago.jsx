@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { mensajeError, formatCurrency } from "../utils/helpers";
-import { Plus, Edit, Trash2, ToggleLeft, CreditCard, PlusCircle, X, Percent } from "lucide-react";
+import { Plus, Edit, Trash2, ToggleLeft, CreditCard, PlusCircle, X, Percent, Search } from "lucide-react";
 import toast from "react-hot-toast";
 import { confirmar } from "../utils/confirmar";
 import { tarjetasService } from "../services/tarjetas.service";
@@ -9,6 +9,7 @@ import InputNumero from "../components/ui/InputNumero";
 import EncabezadoPagina from "../components/ui/EncabezadoPagina";
 import Paginacion from "../components/ui/Paginacion";
 import { useTabla } from "../hooks/useTabla";
+import ThOrdenable from "../components/ui/ThOrdenable";
 import { preciosService } from "../services/precios.service";
 import { MEDIOS_CONFIG as MEDIOS_CONTADO, textoAjuste } from "../utils/listaPrecios";
 import { REDONDEOS, invalidarConfigCobro } from "../utils/cobro";
@@ -261,11 +262,7 @@ function AjustesMedios() {
         <h2 id="titulo-ajustes" className="font-semibold text-gray-800 flex items-center gap-2">
           <Percent size={18} className="text-blue-600" /> Descuentos y recargos por medio de pago
         </h2>
-        <p className="text-sm text-gray-500 mt-0.5">
-          Se aplican solos al cobrar ventas y reparaciones, sobre el precio de lista (en un pago mixto, cada medio sobre la
-          parte que paga), y se ven en <strong>Ventas → Lista de precios</strong>. El crédito usa el recargo de cada plan de
-          cuotas de las tarjetas (abajo). Los productos marcados «No aplica descuento por medio de pago» no llevan descuento.
-        </p>
+
       </div>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {MEDIOS_CONTADO.map((m) => {
@@ -336,9 +333,66 @@ function AjustesMedios() {
   );
 }
 
+// Columna "Tipo": débito, crédito o ambos
+const TIPOS = [
+  { value: "", label: "Débito y crédito" },
+  { value: "debito", label: "Débito" },
+  { value: "credito", label: "Crédito" },
+];
+
+function Tipos({ t }) {
+  return (
+    <div className="flex flex-wrap gap-1">
+      {t.debito && <span className="px-2 py-1 rounded-lg text-xs font-medium bg-blue-50 text-blue-700">Débito</span>}
+      {t.credito && <span className="px-2 py-1 rounded-lg text-xs font-medium bg-purple-50 text-purple-700">Crédito</span>}
+    </div>
+  );
+}
+
+function Planes({ t }) {
+  if (!t.credito) return <span className="text-sm text-gray-500">—</span>;
+  return (
+    <div className="flex flex-wrap gap-1.5">
+      {t.planes.map((p) => (
+        <span
+          key={p.cuotas}
+          className={`px-2 py-0.5 rounded-md text-xs ${p.recargo > 0 ? "bg-orange-50 text-orange-700" : "bg-gray-100 text-gray-600"}`}
+        >
+          {textoPlan(p)}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+function Estado({ activo }) {
+  return (
+    <span
+      className={`px-2 py-1 rounded-lg text-xs font-medium ${activo ? "bg-green-100 text-green-700" : "bg-red-100 text-red-700"}`}
+    >
+      {activo ? "Activa" : "Inactiva"}
+    </span>
+  );
+}
+
 export default function MediosPago() {
   const [tarjetas, setTarjetas] = useState([]);
-  const tabla = useTabla(tarjetas, { porPagina: 12, ordenInicial: { campo: "nombre", dir: "asc" } });
+  const [filtros, setFiltros] = useState({ busqueda: "", tipo: "", estado: "" });
+  const filtradas = tarjetas.filter(
+    (t) =>
+      (!filtros.busqueda || t.nombre.toLowerCase().includes(filtros.busqueda.trim().toLowerCase())) &&
+      (!filtros.tipo || t[filtros.tipo]) &&
+      (!filtros.estado || (filtros.estado === "activa") === !!t.activo),
+  );
+  const tabla = useTabla(filtradas, {
+    porPagina: 20,
+    ordenInicial: { campo: "nombre", dir: "asc" },
+    accessors: {
+      tipo: (t) => `${t.debito ? "1" : "0"}${t.credito ? "1" : "0"}`,
+      planes: (t) => (t.credito ? t.planes.length : 0),
+      estado: (t) => (t.activo ? 0 : 1),
+    },
+  });
   const [loading, setLoading] = useState(true);
   const [modal, setModal] = useState(null); // null | {} | tarjeta
 
@@ -387,7 +441,7 @@ export default function MediosPago() {
     <div className="space-y-6">
       <EncabezadoPagina
         titulo="Medios de pago"
-        subtitulo="Descuentos por medio de pago, y tarjetas que se aceptan con sus planes de cuotas."
+        subtitulo={`${tarjetas.length} ${tarjetas.length === 1 ? "tarjeta registrada" : "tarjetas registradas"}`}
       >
         <button
           onClick={() => setModal({})}
@@ -403,59 +457,133 @@ export default function MediosPago() {
         <CreditCard size={18} className="text-blue-600" /> Tarjetas y planes de cuotas
       </h2>
 
+      {/* Filtros */}
+      <div className="flex flex-wrap gap-2">
+        <div className="relative flex-1 min-w-48">
+          <Search size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500" />
+          <input
+            type="text"
+            placeholder="Buscar tarjeta..."
+            value={filtros.busqueda}
+            onChange={(e) => setFiltros({ ...filtros, busqueda: e.target.value })}
+            className="w-full pl-10 pr-4 py-2.5 border border-gray-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+          />
+        </div>
+        <select
+          value={filtros.tipo}
+          onChange={(e) => setFiltros({ ...filtros, tipo: e.target.value })}
+          aria-label="Tipo"
+          className="px-3 py-2 border border-gray-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+        >
+          {TIPOS.map((t) => (
+            <option key={t.value} value={t.value}>
+              {t.label}
+            </option>
+          ))}
+        </select>
+        <select
+          value={filtros.estado}
+          onChange={(e) => setFiltros({ ...filtros, estado: e.target.value })}
+          aria-label="Estado"
+          className="px-3 py-2 border border-gray-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+        >
+          <option value="">Todas</option>
+          <option value="activa">Activas</option>
+          <option value="inactiva">Inactivas</option>
+        </select>
+      </div>
+
       {loading ? (
-        <div className="flex justify-center py-12">
-          <div className="w-8 h-8 border-4 border-blue-600 border-t-transparent rounded-full animate-spin" />
+        <div className="text-center py-12 text-gray-500">Cargando...</div>
+      ) : filtradas.length === 0 ? (
+        <div className="text-center py-12">
+          <CreditCard size={48} className="mx-auto text-gray-300 mb-3" />
+          <p className="text-gray-500">{tarjetas.length ? "No hay tarjetas con esos filtros" : "Todavía no hay tarjetas cargadas"}</p>
         </div>
       ) : (
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {tabla.filas.map((t) => (
-            <div
-              key={t.id}
-              className={`bg-white rounded-2xl border border-gray-100 shadow-sm p-4 space-y-3 ${t.activo ? "" : "opacity-60"}`}
-            >
-              <div className="flex items-start justify-between gap-2">
-                <div className="flex items-center gap-3">
-                  <div className="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
-                    <CreditCard size={18} />
+        <>
+          {/* Desktop */}
+          <div className="hidden md:block bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+            <table className="w-full">
+              <thead className="bg-gray-50 border-b border-gray-100">
+                <tr>
+                  <ThOrdenable campo="nombre" tabla={tabla} className="px-6 py-3">Tarjeta</ThOrdenable>
+                  <ThOrdenable campo="tipo" tabla={tabla} className="px-6 py-3">Tipo</ThOrdenable>
+                  <ThOrdenable campo="planes" tabla={tabla} className="px-6 py-3">Planes de cuotas</ThOrdenable>
+                  <ThOrdenable campo="estado" tabla={tabla} className="px-6 py-3">Estado</ThOrdenable>
+                  <th className="px-6 py-3 text-xs font-medium text-gray-500 uppercase">Acciones</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-50">
+                {tabla.filas.map((t) => (
+                  <tr key={t.id} className="hover:bg-gray-50 transition-[background-color]">
+                    <td className="px-6 py-4">
+                      <div className="flex items-center gap-3">
+                        <div className="w-9 h-9 bg-blue-100 rounded-full flex items-center justify-center text-blue-600">
+                          <CreditCard size={16} />
+                        </div>
+                        <div>
+                          <span className="font-medium text-gray-800">{t.nombre}</span>
+                          {!t.activo && (
+                            <span className="ml-2 px-1.5 py-0.5 bg-red-100 text-red-600 text-xs rounded-md">Inactiva</span>
+                          )}
+                        </div>
+                      </div>
+                    </td>
+                    <td className="px-6 py-4">
+                      <Tipos t={t} />
+                    </td>
+                    <td className="px-6 py-4">
+                      <Planes t={t} />
+                    </td>
+                    <td className="col-centro px-6 py-4">
+                      <Estado activo={t.activo} />
+                    </td>
+                    <td className="col-acc px-6 py-4">
+                      <MenuAcciones acciones={acciones(t)} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          {/* Mobile */}
+          <div className="md:hidden space-y-3">
+            {tabla.filas.map((t) => (
+              <div key={t.id} className="bg-white rounded-2xl p-4 shadow-sm border border-gray-100">
+                <div className="flex items-center justify-between mb-3">
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 bg-blue-100 rounded-full flex items-center justify-center text-blue-600">
+                      <CreditCard size={18} />
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <p className="font-medium text-gray-800">{t.nombre}</p>
+                      {!t.activo && (
+                        <span className="px-1.5 py-0.5 bg-red-100 text-red-600 text-xs rounded-md">Inactiva</span>
+                      )}
+                    </div>
                   </div>
-                  <div>
-                    <p className="font-semibold text-gray-800">{t.nombre}</p>
-                    <p className="text-xs text-gray-500">
-                      {[t.debito && "Débito", t.credito && "Crédito"].filter(Boolean).join(" y ")}
-                      {!t.activo && " · Inactiva"}
-                    </p>
-                  </div>
+                  <MenuAcciones acciones={acciones(t)} />
                 </div>
-                <MenuAcciones acciones={acciones(t)} />
+                <div className="flex items-center gap-2 flex-wrap mb-2">
+                  <Tipos t={t} />
+                  <Estado activo={t.activo} />
+                </div>
+                <Planes t={t} />
               </div>
-              {t.credito && (
-                <div className="flex flex-wrap gap-1.5">
-                  {t.planes.map((p) => (
-                    <span
-                      key={p.cuotas}
-                      className={`px-2 py-0.5 rounded-md text-xs ${
-                        p.recargo > 0 ? "bg-orange-50 text-orange-700" : "bg-gray-100 text-gray-600"
-                      }`}
-                    >
-                      {textoPlan(p)}
-                    </span>
-                  ))}
-                </div>
-              )}
-            </div>
-          ))}
-          {tarjetas.length === 0 && (
-            <p className="text-sm text-gray-500">Todavía no hay tarjetas cargadas.</p>
-          )}
-        </div>
+            ))}
+          </div>
+
+          <Paginacion
+            nombre={["tarjeta", "tarjetas"]}
+            total={tabla.total}
+            porPagina={tabla.porPagina}
+            paginaActual={tabla.pagina}
+            onChange={tabla.setPagina}
+          />
+        </>
       )}
-      <Paginacion nombre={["tarjeta", "tarjetas"]}
-        total={tabla.total}
-        porPagina={tabla.porPagina}
-        paginaActual={tabla.pagina}
-        onChange={tabla.setPagina}
-      />
 
       {modal && (
         <TarjetaModal
