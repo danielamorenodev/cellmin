@@ -4,7 +4,7 @@ import toast from "react-hot-toast";
 import { confirmar } from "../utils/confirmar";
 import { remitosService } from "../services/remitos.service";
 import { productosService } from "../services/productos.service";
-import BuscadorProducto from "../components/ui/BuscadorProducto";
+import SelectorProducto from "../components/ui/SelectorProducto";
 import CeldaVariante, { EspacioNombre } from "../components/ui/CeldaVariante";
 import { ALTO_FILA, agregarOtraVariante } from "../utils/variantes";
 import InputNumero from "../components/ui/InputNumero";
@@ -52,8 +52,8 @@ function NuevoRemitoModal({ onClose, onSave }) {
     return stockEn(p, origen);
   };
 
-  const agregar = (p) =>
-    setItems((l) => [...l, { producto_id: p.id, nombre: p.nombre, variante_nombre: "", cantidad: 1 }]);
+  const agregar = (p, v) =>
+    setItems((l) => [...l, { producto_id: p.id, nombre: p.nombre, variante_nombre: v?.nombre || "", cantidad: 1 }]);
   // Suma otra fila del mismo producto para enviar otra variante
   const otraVariante = (i) =>
     setItems((l) =>
@@ -150,7 +150,7 @@ function NuevoRemitoModal({ onClose, onSave }) {
 
             <section className="space-y-2">
               <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-500">Productos</h3>
-              <BuscadorProducto productos={productos} onElegir={agregar} />
+              <SelectorProducto productos={productos} sucursal={origen} onElegir={agregar} />
               {items.length === 0 ? (
                 <p className="text-sm text-gray-500 text-center py-6 border border-dashed border-gray-300 rounded-lg">
                   Buscá los productos que se envían.

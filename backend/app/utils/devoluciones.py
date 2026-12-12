@@ -6,11 +6,14 @@ puede devolver por otros medios: lo único que se exige es que la suma dé el
 monto a devolver. Los dólares se devuelven en dólares, a la cotización de la
 venta."""
 from fastapi import HTTPException
-from app.utils.pagos import USD, pagos_de_venta, redondear
+from app.utils.pagos import USD, SALDO, CAMBIO, pagos_de_venta, redondear
 
-METODOS_DEVOLUCION = ("efectivo", "transferencia", "debito", "credito", USD)
+# "saldo": se devuelve como saldo a favor del cliente (no sale de la caja)
+METODOS_DEVOLUCION = ("efectivo", "transferencia", "debito", "credito", USD, SALDO)
 NOMBRES = {"efectivo": "efectivo", "transferencia": "transferencia", "debito": "débito",
-           "credito": "crédito", USD: "dólares"}
+           "credito": "crédito", USD: "dólares", SALDO: "saldo a favor"}
+# Lo pagado con lo entregado en un cambio se devuelve, por defecto, en efectivo
+EQUIVALE = {CAMBIO: "efectivo"}
 
 
 def pagos_de_devolucion(d: dict) -> list:
@@ -34,7 +37,7 @@ def disponible_por_metodo(sale: dict) -> dict:
     se descuenta primero del efectivo y después de los dólares."""
     disp = {}
     for p in pagos_de_venta(sale):
-        fila = disp.setdefault(p["metodo"], {"monto": 0.0, "usd": 0.0})
+        fila = disp.setdefault(EQUIVALE.get(p["metodo"], p["metodo"]), {"monto": 0.0, "usd": 0.0})
         fila["monto"] += p.get("monto", 0) or 0
         fila["usd"] += p.get("usd", 0) or 0
     vuelto = sale.get("vuelto", 0) or 0
@@ -49,7 +52,7 @@ def disponible_por_metodo(sale: dict) -> dict:
         vuelto -= sale_de_aca
     for d in sale.get("devoluciones", []):
         for p in pagos_de_devolucion(d):
-            fila = disp.setdefault(p["metodo"], {"monto": 0.0, "usd": 0.0})
+            fila = disp.setdefault(EQUIVALE.get(p["metodo"], p["metodo"]), {"monto": 0.0, "usd": 0.0})
             fila["monto"] -= p.get("monto", 0) or 0
             fila["usd"] -= p.get("usd", 0) or 0
     resultado = {}

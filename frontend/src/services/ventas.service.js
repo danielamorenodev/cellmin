@@ -30,6 +30,12 @@ export const ventasService = {
     return response.data;
   },
 
+  // Cambio: entrega productos de la venta y se lleva otros (queda en las dos ventas)
+  cambiar: async (id, datos) => {
+    const response = await api.post(`/sales/${id}/cambio`, datos);
+    return response.data;
+  },
+
   cancel: async (id) => {
     const response = await api.put(`/sales/${id}/cancel`);
     return response.data;

@@ -11,6 +11,12 @@ export const clientesService = {
     return response.data;
   },
 
+  // Saldo a favor y sus movimientos
+  getSaldo: async (id) => {
+    const response = await api.get(`/clients/${id}/saldo`);
+    return response.data;
+  },
+
   create: async (data) => {
     const response = await api.post("/clients", data);
     return response.data;

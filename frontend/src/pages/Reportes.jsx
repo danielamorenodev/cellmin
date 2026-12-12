@@ -340,7 +340,7 @@ export default function Reportes() {
                             .filter((m) => m.total > 0.005)
                             .map((m) => ({
                               ...m,
-                              metodo: { efectivo: "Efectivo", transferencia: "Transferencia", debito: "Débito", credito: "Crédito", usd: "Dólares", mixto: "Mixto (anteriores)" }[m.metodo] || m.metodo,
+                              metodo: { efectivo: "Efectivo", transferencia: "Transferencia", debito: "Débito", credito: "Crédito", usd: "Dólares", saldo: "Saldo a favor", mixto: "Mixto (anteriores)" }[m.metodo] || m.metodo,
                             }))}
                           dataKey="total"
                           nameKey="metodo"

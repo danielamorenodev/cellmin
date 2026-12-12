@@ -1,4 +1,6 @@
-import { quedaParaDevolver } from "../../utils/devoluciones";
+import { Link } from "react-router-dom";
+import { Repeat } from "lucide-react";
+import { estadoVenta } from "../../utils/devoluciones";
 import {
   formatCurrency,
   formatDateTime,
@@ -29,10 +31,21 @@ export default function DetalleVenta({ venta, cliente }) {
     venta.items?.reduce((acc, item) => acc + (item.subtotal || 0), 0) || 0;
   const descuento = venta.descuento || 0;
   const interes = venta.total - (subtotalItems - descuento);
-  const completada = venta.estado === "completada";
 
   return (
     <div className="space-y-6">
+      {venta.cambio_de && (
+        <p className="flex items-center gap-2 text-sm text-blue-800 bg-blue-50 border border-blue-200 rounded-xl px-4 py-2.5">
+          <Repeat size={16} className="shrink-0" />
+          <span>
+            Venta por un cambio de la venta{" "}
+            <Link to={`/ventas/${venta.cambio_de.venta_id}`} className="font-medium underline">
+              {venta.cambio_de.numero_venta}
+            </Link>{" "}
+            (cambio {venta.cambio_de.devolucion}). Lo que entregó el cliente figura como «A cuenta por cambio».
+          </span>
+        </p>
+      )}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <Dato
           titulo="Fecha"
@@ -51,22 +64,8 @@ export default function DetalleVenta({ venta, cliente }) {
           <p className="text-xs font-medium text-gray-500 uppercase mb-1">
             Estado
           </p>
-          <span
-            className={`px-2 py-1 rounded-lg text-xs font-medium ${
-              !completada
-                ? "bg-red-100 text-red-700"
-                : venta.devoluciones?.length
-                  ? "bg-orange-100 text-orange-700"
-                  : "bg-green-100 text-green-700"
-            }`}
-          >
-            {!completada
-              ? "Cancelada"
-              : venta.devoluciones?.length
-                ? quedaParaDevolver(venta)
-                  ? "Con devolución"
-                  : "Devuelta"
-                : "Completada"}
+          <span className={`px-2 py-1 rounded-lg text-xs font-medium ${estadoVenta(venta).color}`}>
+            {estadoVenta(venta).texto}
           </span>
         </div>
       </div>

@@ -1,4 +1,4 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from typing import Optional, List
 from datetime import datetime
 
@@ -37,6 +37,8 @@ class SaleCreate(BaseModel):
     # Enviar el ticket por email al registrar la venta
     enviar_email: bool = False
     email_destino: Optional[str] = None
+    # Saldo a favor del cliente que se usa en esta venta (cubre ese monto del precio de lista)
+    usar_saldo: float = Field(default=0, ge=0)
 
 class SaleResponse(BaseModel):
     id: str
@@ -74,3 +76,28 @@ class DevolucionCreate(BaseModel):
     metodo: Optional[str] = None
     monto: Optional[float] = None    # si no viene, lo proporcional de lo pagado
     motivo: Optional[str] = None     # obligatorio
+
+
+# ── Cambio: el cliente entrega productos de una venta y se lleva otros ──
+
+class ItemCambio(BaseModel):
+    producto_id: str
+    variante_nombre: Optional[str] = None
+    cantidad: int = Field(ge=1)
+    imeis: Optional[List[str]] = None
+
+
+class CambioCreate(BaseModel):
+    items_devueltos: List[ItemDevolucion]       # lo que entrega (de la venta)
+    items_nuevos: List[ItemCambio]              # lo que se lleva
+    motivo: str
+    # Si lo nuevo vale más: cómo paga la diferencia
+    pagos: Optional[List[PagoVenta]] = None
+    # Si vale menos: "devolver" (por pagos_devolucion o, si no vienen, por los
+    # mismos medios con que pagó) o "saldo" (queda a favor del cliente)
+    diferencia: Optional[str] = None
+    pagos_devolucion: Optional[List[PagoDevolucion]] = None
+    cliente_id: Optional[str] = None            # para el saldo, si la venta no tenía cliente
+    total: float                                # total esperado de la venta nueva (control)
+    vendedor_id: Optional[str] = None
+    clave_idempotencia: Optional[str] = None

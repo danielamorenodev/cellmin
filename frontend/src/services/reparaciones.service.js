@@ -21,6 +21,12 @@ export const reparacionesService = {
     return response.data;
   },
 
+  // Corregir una orden (en diagnóstico o ingresada): cliente, equipo, reparaciones...
+  editar: async (id, data) => {
+    const response = await api.put(`/repairs/${id}/editar`, data);
+    return response.data;
+  },
+
   update: async (id, data) => {
     const response = await api.put(`/repairs/${id}`, data);
     return response.data;

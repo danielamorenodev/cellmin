@@ -1,36 +1,24 @@
 import { useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import { X, Undo2, Printer, MessageCircle, CheckCircle, Plus, Trash2 } from "lucide-react";
 import toast from "react-hot-toast";
 import { formatCurrency, formatDateTime, formatUSD, mensajeError, nombreSucursal } from "../../utils/helpers";
 import {
-  METODOS_DEVOLUCION,
+  mediosDevolucion,
   nombreMetodo,
+  resultadoCambio,
   devueltasPorItem,
   repartoSugerido,
   cotizacionDeVenta,
   textoPagos,
   textoDevolucion,
+  precioPagado,
+  filasDevueltos,
 } from "../../utils/devoluciones";
 import { cotizacionService } from "../../services/cotizacion.service";
 import { confirmar } from "../../utils/confirmar";
 import { ventasService } from "../../services/ventas.service";
 import InputNumero from "./InputNumero";
-
-// Lo que pagó el cliente por unidad (como el servidor): los recargos se
-// reparten entre todos los productos; el descuento por medio de pago, solo
-// entre los que lo llevaron (no entre los "sin descuento").
-const precioPagado = (venta, item) => {
-  if (!item.cantidad) return 0;
-  const items = venta.items || [];
-  const suma = items.reduce((s, i) => s + (i.subtotal || 0), 0);
-  if (suma <= 0) return 0;
-  const descuento = venta.descuento || 0;
-  const recargos = venta.total - (suma - descuento);
-  const conDescuento = items.filter((i) => !i.sin_descuento).reduce((s, i) => s + (i.subtotal || 0), 0);
-  let pagado = item.subtotal + (recargos * item.subtotal) / suma;
-  if (descuento && conDescuento > 0 && !item.sin_descuento) pagado -= (descuento * item.subtotal) / conDescuento;
-  return pagado / item.cantidad;
-};
 
 const redondear = (n) => Math.round((n + 1e-9) * 100) / 100;
 
@@ -38,15 +26,9 @@ const redondear = (n) => Math.round((n + 1e-9) * 100) / 100;
 const aFilas = (pagos) => pagos.map((p) => ({ metodo: p.metodo, valor: p.metodo === "usd" ? p.usd : p.monto }));
 
 export default function DevolucionModal({ venta, cliente, onClose, onHecha }) {
-  const devueltas = useMemo(() => devueltasPorItem(venta), [venta]);
-  const imeisYaDevueltos = useMemo(
-    () => new Set((venta.devoluciones || []).flatMap((d) => d.items.flatMap((i) => i.imeis || []))),
-    [venta],
-  );
+  const METODOS_DEVOLUCION = mediosDevolucion(!!venta.cliente_id);
   // Por producto: cuántas se devuelven, si vuelven al stock y qué IMEI
-  const [filas, setFilas] = useState(() =>
-    (venta.items || []).map(() => ({ cantidad: 0, vuelveStock: true, imeis: [] })),
-  );
+  const [filas, setFilas] = useState(() => filasDevueltos(venta));
   const [montoManual, setMontoManual] = useState(null);
   // Medios: null = los mismos con que pagó (en proporción); si no, los elegidos a mano
   const [medios, setMedios] = useState(null);
@@ -181,72 +163,12 @@ export default function DevolucionModal({ venta, cliente, onClose, onHecha }) {
         </div>
 
         <div className="p-6 space-y-5">
-          <div className="space-y-3">
-            <p className="text-sm font-medium text-gray-700">¿Qué se devuelve?</p>
-            {venta.items.map((item, i) => {
-              const quedan = item.cantidad - devueltas[i];
-              const f = filas[i];
-              const imeisDisponibles = (item.imeis || []).filter((x) => !imeisYaDevueltos.has(x));
-              return (
-                <div key={i} className={`rounded-xl border p-3 ${f.cantidad ? "border-blue-300 bg-blue-50/40" : "border-gray-200"}`}>
-                  <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm font-medium text-gray-800">{item.nombre_producto}</p>
-                      <p className="text-xs text-gray-500">
-                        Vendidas: {item.cantidad}
-                        {devueltas[i] > 0 && ` · ya devueltas: ${devueltas[i]}`} · pagó {formatCurrency(precioPagado(venta, item))} c/u
-                      </p>
-                    </div>
-                    {quedan <= 0 ? (
-                      <span className="text-xs text-gray-500">Ya se devolvió todo</span>
-                    ) : item.imeis?.length ? null : (
-                      <label className="flex items-center gap-2 text-sm text-gray-600">
-                        Devuelve
-                        <InputNumero
-                          value={f.cantidad}
-                          decimales={0}
-                          max={quedan}
-                          onChange={(v) => cambiar(i, { cantidad: Math.max(0, Math.min(quedan, parseInt(v, 10) || 0)) })}
-                          aria-label={`Unidades de ${item.nombre_producto} que se devuelven`}
-                          className="w-20 px-2 py-1.5 border border-gray-300 rounded-lg text-sm text-right focus:outline-none focus:ring-2 focus:ring-blue-500"
-                        />
-                        <span className="text-xs text-gray-400">de {quedan}</span>
-                      </label>
-                    )}
-                  </div>
-                  {quedan > 0 && item.imeis?.length > 0 && (
-                    <div className="mt-2 flex flex-wrap gap-2">
-                      {imeisDisponibles.map((imei) => (
-                        <label key={imei} className="flex items-center gap-1.5 text-xs font-mono bg-white border border-gray-200 rounded-lg px-2 py-1 cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={f.imeis.includes(imei)}
-                            onChange={(e) => {
-                              const imeis = e.target.checked ? [...f.imeis, imei] : f.imeis.filter((x) => x !== imei);
-                              cambiar(i, { imeis, cantidad: imeis.length });
-                            }}
-                          />
-                          IMEI {imei}
-                        </label>
-                      ))}
-                    </div>
-                  )}
-                  {f.cantidad > 0 && (
-                    <label className="mt-2 flex items-center gap-2 text-sm text-gray-700 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={f.vuelveStock}
-                        onChange={(e) => cambiar(i, { vuelveStock: e.target.checked })}
-                        className="w-4 h-4 text-blue-600"
-                      />
-                      Vuelve al stock (está en condiciones de venderse)
-                      {!f.vuelveStock && <span className="text-xs text-amber-700">· vino fallado: no se suma al stock</span>}
-                    </label>
-                  )}
-                </div>
-              );
-            })}
-          </div>
+          <ElegirDevueltos
+            venta={venta}
+            filas={filas}
+            onCambiar={cambiar}
+            titulo="¿Qué se devuelve?"
+          />
 
           <div className="sm:w-1/2">
             <label className="block">
@@ -400,6 +322,84 @@ export default function DevolucionModal({ venta, cliente, onClose, onHecha }) {
   );
 }
 
+// Productos de la venta que entrega el cliente (devolución o cambio):
+// cantidad (o IMEI) y si vuelven al stock
+export function ElegirDevueltos({ venta, filas, onCambiar, titulo }) {
+  const devueltas = useMemo(() => devueltasPorItem(venta), [venta]);
+  const imeisYaDevueltos = useMemo(
+    () => new Set((venta.devoluciones || []).flatMap((d) => d.items.flatMap((i) => i.imeis || []))),
+    [venta],
+  );
+  return (
+    <div className="space-y-3">
+      <p className="text-sm font-medium text-gray-700">{titulo}</p>
+      {venta.items.map((item, i) => {
+        const quedan = item.cantidad - devueltas[i];
+        const f = filas[i];
+        const imeisDisponibles = (item.imeis || []).filter((x) => !imeisYaDevueltos.has(x));
+        return (
+          <div key={i} className={`rounded-xl border p-3 ${f.cantidad ? "border-blue-300 bg-blue-50/40" : "border-gray-200"}`}>
+            <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+              <div className="flex-1 min-w-0">
+                <p className="text-sm font-medium text-gray-800">{item.nombre_producto}</p>
+                <p className="text-xs text-gray-500">
+                  Vendidas: {item.cantidad}
+                  {devueltas[i] > 0 && ` · ya devueltas: ${devueltas[i]}`} · pagó {formatCurrency(precioPagado(venta, item))} c/u
+                </p>
+              </div>
+              {quedan <= 0 ? (
+                <span className="text-xs text-gray-500">Ya se devolvió todo</span>
+              ) : item.imeis?.length ? null : (
+                <label className="flex items-center gap-2 text-sm text-gray-600">
+                  Entrega
+                  <InputNumero
+                    value={f.cantidad}
+                    decimales={0}
+                    max={quedan}
+                    onChange={(v) => onCambiar(i, { cantidad: Math.max(0, Math.min(quedan, parseInt(v, 10) || 0)) })}
+                    aria-label={`Unidades de ${item.nombre_producto} que entrega`}
+                    className="w-20 px-2 py-1.5 border border-gray-300 rounded-lg text-sm text-right focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                  <span className="text-xs text-gray-400">de {quedan}</span>
+                </label>
+              )}
+            </div>
+            {quedan > 0 && item.imeis?.length > 0 && (
+              <div className="mt-2 flex flex-wrap gap-2">
+                {imeisDisponibles.map((imei) => (
+                  <label key={imei} className="flex items-center gap-1.5 text-xs font-mono bg-white border border-gray-200 rounded-lg px-2 py-1 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={f.imeis.includes(imei)}
+                      onChange={(e) => {
+                        const imeis = e.target.checked ? [...f.imeis, imei] : f.imeis.filter((x) => x !== imei);
+                        onCambiar(i, { imeis, cantidad: imeis.length });
+                      }}
+                    />
+                    IMEI {imei}
+                  </label>
+                ))}
+              </div>
+            )}
+            {f.cantidad > 0 && (
+              <label className="mt-2 flex items-center gap-2 text-sm text-gray-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={f.vuelveStock}
+                  onChange={(e) => onCambiar(i, { vuelveStock: e.target.checked })}
+                  className="w-4 h-4 text-blue-600"
+                />
+                Vuelve al stock (está en condiciones de venderse)
+                {!f.vuelveStock && <span className="text-xs text-amber-700">· vino fallado: no se suma al stock</span>}
+              </label>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 // Después de registrar: imprimir el comprobante o mandarlo por WhatsApp
 export function DevolucionRegistrada({ devolucion, onImprimir, onWhatsApp, onClose }) {
   const [hecho, setHecho] = useState({});
@@ -425,10 +425,14 @@ export function DevolucionRegistrada({ devolucion, onImprimir, onWhatsApp, onClo
         <div className="text-center space-y-1">
           <CheckCircle size={40} className="mx-auto text-green-600" />
           <h2 id="devolucion-registrada" className="text-lg font-semibold text-gray-800">
-            Devolución {devolucion.numero} registrada
+            {devolucion.tipo === "cambio"
+              ? `Cambio ${devolucion.numero} registrado`
+              : `Devolución ${devolucion.numero} registrada`}
           </h2>
           <p className="text-sm text-gray-500">
-            Se devolvieron {textoDevolucion(devolucion)}.
+            {devolucion.tipo === "cambio"
+              ? `${resultadoCambio(devolucion)}.`
+              : `Se devolvieron ${textoDevolucion(devolucion)}.`}
           </p>
         </div>
         <div className="space-y-2">
@@ -443,37 +447,60 @@ export function DevolucionRegistrada({ devolucion, onImprimir, onWhatsApp, onClo
   );
 }
 
-// Devoluciones de una venta (en su detalle)
+// Devoluciones y cambios de una venta (en su detalle)
 export function ListaDevoluciones({ venta, onImprimir }) {
   if (!venta.devoluciones?.length) return null;
+  const hayCambios = venta.devoluciones.some((d) => d.tipo === "cambio");
+  const hayDevoluciones = venta.devoluciones.some((d) => d.tipo !== "cambio");
   return (
     <div className="rounded-xl border border-orange-200 bg-orange-50/50 p-4 space-y-3">
       <p className="text-sm font-semibold text-orange-800">
-        Devoluciones · total devuelto {formatCurrency(venta.total_devuelto || 0)}
+        {hayCambios && hayDevoluciones ? "Devoluciones y cambios" : hayCambios ? "Cambios" : "Devoluciones"}
+        {hayDevoluciones && ` · total devuelto ${formatCurrency(venta.total_devuelto || 0)}`}
       </p>
-      {venta.devoluciones.map((d) => (
-        <div key={d.numero} className="text-sm text-gray-700 border-t border-orange-100 pt-2 first:border-0 first:pt-0">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <span className="font-medium">{d.numero}</span>
-            <span className="text-gray-500">{formatDateTime(d.fecha)}</span>
-            <span>
-              {textoDevolucion(d)}
-            </span>
-            {d.usuario_nombre && <span className="text-gray-500">· {d.usuario_nombre}</span>}
-            {onImprimir && (
-              <button type="button" onClick={() => onImprimir(d)} className="ml-auto text-xs text-blue-600 hover:underline flex items-center gap-1">
-                <Printer size={13} /> Comprobante
-              </button>
+      {venta.devoluciones.map((d) => {
+        const esCambio = d.tipo === "cambio";
+        return (
+          <div key={d.numero} className="text-sm text-gray-700 border-t border-orange-100 pt-2 first:border-0 first:pt-0">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span className="font-medium">
+                {esCambio ? "Cambio" : "Devolución"} {d.numero}
+              </span>
+              <span className="text-gray-500">{formatDateTime(d.fecha)}</span>
+              <span>{esCambio ? resultadoCambio(d) : textoDevolucion(d)}</span>
+              {d.usuario_nombre && <span className="text-gray-500">· {d.usuario_nombre}</span>}
+              {onImprimir && (
+                <button type="button" onClick={() => onImprimir(d)} className="ml-auto text-xs text-blue-600 hover:underline flex items-center gap-1">
+                  <Printer size={13} /> Comprobante
+                </button>
+              )}
+            </div>
+            <p className="text-xs text-gray-600">
+              {esCambio ? "Entregó: " : ""}
+              {d.items
+                .map((i) => `${i.cantidad} × ${i.nombre_producto}${i.vuelve_stock ? "" : " (no volvió al stock)"}`)
+                .join(", ")}
+            </p>
+            {esCambio && (
+              <p className="text-xs text-gray-600">
+                Se llevó:{" "}
+                {(d.cambio?.items || [])
+                  .map((i) => `${i.cantidad} × ${i.nombre_producto}${i.variante_nombre ? ` (${i.variante_nombre})` : ""}`)
+                  .join(", ")}
+                {d.cambio?.venta_id && (
+                  <>
+                    {" · "}
+                    <Link to={`/ventas/${d.cambio.venta_id}`} className="text-blue-600 hover:underline">
+                      venta {d.cambio.numero_venta}
+                    </Link>
+                  </>
+                )}
+              </p>
             )}
+            {d.motivo && <p className="text-xs text-gray-600">Motivo: {d.motivo}</p>}
           </div>
-          <p className="text-xs text-gray-600">
-            {d.items
-              .map((i) => `${i.cantidad} × ${i.nombre_producto}${i.vuelve_stock ? "" : " (no volvió al stock)"}`)
-              .join(", ")}
-            {d.motivo ? ` · Motivo: ${d.motivo}` : ""}
-          </p>
-        </div>
-      ))}
+        );
+      })}
     </div>
   );
 }

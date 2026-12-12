@@ -3,6 +3,7 @@ from app.database import get_db
 from app.models.client import ClientCreate, ClientUpdate
 from app.utils.auth import get_current_user
 from app.utils.permissions import check_permission
+from app.utils.saldos import COLECCION as COLECCION_SALDOS
 from bson import ObjectId
 from datetime import datetime
 
@@ -24,6 +25,7 @@ def format_client(c):
         "email": c.get("email"),
         "direccion": c.get("direccion"),
         "activo": c.get("activo", True),
+        "saldo_a_favor": round(c.get("saldo_a_favor", 0) or 0, 2),
         "fecha_creacion": c.get("fecha_creacion")
     }
 
@@ -45,6 +47,23 @@ async def get_client(client_id: str, current_user: dict = Depends(get_current_us
     if not client:
         raise HTTPException(status_code=404, detail="Cliente no encontrado")
     return format_client(client)
+
+@router.get("/{client_id}/saldo")
+async def saldo_cliente(client_id: str, current_user: dict = Depends(get_current_user)):
+    """Saldo a favor del cliente y sus movimientos (el más nuevo primero)."""
+    check_permission(current_user["role"], "clientes:read")
+    db = get_db()
+    client = await db.clientes.find_one({"_id": _oid(client_id)}, {"saldo_a_favor": 1})
+    if not client:
+        raise HTTPException(status_code=404, detail="Cliente no encontrado")
+    movimientos = await db[COLECCION_SALDOS].find({"cliente_id": client_id}).sort("fecha", -1).to_list(200)
+    return {
+        "saldo": round(client.get("saldo_a_favor", 0) or 0, 2),
+        "movimientos": [{
+            "fecha": m["fecha"], "monto": m["monto"], "saldo": m.get("saldo"),
+            "concepto": m.get("concepto"), "referencia": m.get("referencia"), "referencia_id": m.get("referencia_id"),
+        } for m in movimientos],
+    }
 
 @router.post("/")
 async def create_client(client: ClientCreate, current_user: dict = Depends(get_current_user)):

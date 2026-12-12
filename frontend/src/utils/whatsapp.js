@@ -1,6 +1,6 @@
-import { formatCurrency, formatDateTime, formatUSD, METODOS_PAGO, textoTarjeta } from "./helpers";
+import { formatCurrency, formatDateTime, formatUSD, nombreMedio, textoTarjeta } from "./helpers";
 import { resumenPagosOrden } from "./cobro";
-import { pagosDeDevolucion, textoPagos } from "./devoluciones";
+import { pagosDeDevolucion, resultadoCambio, textoPagos } from "./devoluciones";
 
 // Datos de cada local para el mensaje (los mismos de la orden impresa)
 const LOCALES = {
@@ -48,11 +48,11 @@ export const linkWhatsApp = (numero, texto) =>
 function textoPago(venta) {
   const pagos = venta.pagos || [];
   const nombre = (p) => {
-    const base = METODOS_PAGO.find((m) => m.value === p.metodo)?.label || p.metodo;
+    const base = nombreMedio(p.metodo);
     const tarjeta = textoTarjeta(p);
     return tarjeta ? `${base} ${tarjeta}` : base;
   };
-  if (pagos.length === 0) return METODOS_PAGO.find((m) => m.value === venta.metodo_pago)?.label || venta.metodo_pago || "";
+  if (pagos.length === 0) return nombreMedio(venta.metodo_pago) || "";
   if (pagos.length === 1 && pagos[0].metodo !== "usd") return nombre(pagos[0]);
   return pagos
     .map((p) => `${nombre(p)} ${p.metodo === "usd" && p.usd != null ? formatUSD(p.usd) : formatCurrency(p.monto)}`)
@@ -137,21 +137,32 @@ export function mensajeListo(r, cliente) {
 // Comprobante de una devolución
 export function mensajeDevolucion(venta, d, cliente) {
   const lineas = [
-    `${saludo(cliente)} Te dejamos el comprobante de tu devolución en ${local(venta.sucursal)}.`,
+    `${saludo(cliente)} Te dejamos el comprobante de tu ${d.tipo === "cambio" ? "cambio" : "devolución"} en ${local(venta.sucursal)}.`,
     "",
-    `*Devolución ${d.numero}* · ${formatDateTime(d.fecha)}`,
+    `*${d.tipo === "cambio" ? "Cambio" : "Devolución"} ${d.numero}* · ${formatDateTime(d.fecha)}`,
     `De la venta ${venta.numero_venta} del ${formatDateTime(venta.fecha)}`,
   ];
+  if (d.tipo === "cambio") lineas.push("Entregaste:");
   for (const it of d.items || []) {
     lineas.push(`• ${it.nombre_producto} x${it.cantidad}`);
     for (const imei of it.imeis || []) lineas.push(`   IMEI ${imei}`);
   }
-  const pagos = pagosDeDevolucion(d);
-  if (pagos.length > 1) {
-    lineas.push(`*Devuelto: ${formatCurrency(d.monto)}*`);
-    for (const p of pagos) lineas.push(`   ${textoPagos([p])}`);
+  if (d.tipo === "cambio") {
+    lineas.push("Te llevaste:");
+    for (const it of d.cambio?.items || []) {
+      lineas.push(`• ${it.nombre_producto}${it.variante_nombre ? ` (${it.variante_nombre})` : ""} x${it.cantidad}`);
+      for (const imei of it.imeis || []) lineas.push(`   IMEI ${imei}`);
+    }
+    if (d.cambio?.numero_venta) lineas.push(`Venta ${d.cambio.numero_venta}`);
+    lineas.push(resultadoCambio(d));
   } else {
-    lineas.push(`*Devuelto: ${textoPagos(pagos.length ? pagos : [{ metodo: "efectivo", monto: d.monto }])}*`);
+    const pagos = pagosDeDevolucion(d);
+    if (pagos.length > 1) {
+      lineas.push(`*Devuelto: ${formatCurrency(d.monto)}*`);
+      for (const p of pagos) lineas.push(`   ${textoPagos([p])}`);
+    } else {
+      lineas.push(`*Devuelto: ${textoPagos(pagos.length ? pagos : [{ metodo: "efectivo", monto: d.monto }])}*`);
+    }
   }
   if (d.motivo) lineas.push(`Motivo: ${d.motivo}`);
   lineas.push("", "Comprobante no válido como factura.");

@@ -16,6 +16,7 @@ async def export_backup(current_user: dict = Depends(get_current_user)):
         "reparaciones", "stock_movimientos", "tipos_reparacion",
         "contadores", "configuracion", "cotizacion_historial",
         "tarjetas", "remitos", "marcas", "actividad",
+        "proveedor_movimientos", "saldos_clientes",
     ]
     backup = {}
     for col in colecciones:

@@ -1,8 +1,6 @@
 """Devoluciones de ventas de cualquier fecha."""
 from datetime import datetime, timedelta
 
-from bson import ObjectId
-
 from tests.test_ventas_stock_caja import _producto, _abrir_caja
 
 
@@ -41,7 +39,7 @@ def test_devolucion_de_venta_vieja(client, admin, cajero, db):
     assert client.put(f"/api/sales/{v['id']}/cancel", headers=cajero["headers"]).status_code == 400
     stock_antes = _stock(client, admin, p["id"])
     r = client.post(f"/api/sales/{v['id']}/devolucion", headers=cajero["headers"], json={
-        "motivo": "Prueba", "items": [{"indice": 0, "cantidad": 1, "vuelve_stock": True}], "metodo": "efectivo", "motivo": "No le gustó"})
+        "items": [{"indice": 0, "cantidad": 1, "vuelve_stock": True}], "metodo": "efectivo", "motivo": "No le gustó"})
     assert r.status_code == 200, r.text
     assert r.json()["numero"] == "D-0001" and r.json()["monto"] == 10000
     assert _stock(client, admin, p["id"]) == stock_antes + 1

@@ -1,6 +1,6 @@
 from fastapi import APIRouter, HTTPException, Depends
 from app.database import get_db
-from app.models.repair import RepairCreate, RepairUpdate, Pago, EnvioEmail
+from app.models.repair import RepairEdit, RepairCreate, RepairUpdate, Pago, EnvioEmail
 from app.utils.envio_comprobantes import preparar_destino, enviar_orden
 from app.utils.auth import get_current_user
 from app.utils.permissions import check_permission
@@ -537,6 +537,127 @@ async def get_repairs_by_client(cliente_id: str, current_user: dict = Depends(ge
         {"cliente_id": cliente_id}
     ).sort("fecha_ingreso", -1).to_list(None)
     return [format_repair(r, current_user) for r in repairs]
+
+# Una orden se puede corregir hasta que empieza la reparación
+ESTADOS_EDITABLES = ("en_diagnostico", "ingresada")
+NOMBRES_BLOQUEO = {"ninguno": "sin bloqueo", "patron": "patrón", "pin": "PIN", "password": "contraseña"}
+
+
+def _pesos(n) -> str:
+    return "$ " + f"{n or 0:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+
+
+@router.put("/{repair_id}/editar")
+async def editar_orden(repair_id: str, datos: RepairEdit, current_user: dict = Depends(get_current_user)):
+    """Corrige los datos de una orden (cliente, equipo, reparaciones, etc.)
+    mientras está en diagnóstico o ingresada. Lo pueden hacer todos los que
+    registran órdenes. Cada cambio queda en el registro de actividad (sin el
+    código de desbloqueo)."""
+    check_permission(current_user["role"], "reparaciones:create")
+    db = get_db()
+    if not ObjectId.is_valid(repair_id):
+        raise HTTPException(status_code=404, detail="Reparación no encontrada")
+    orden = await db.reparaciones.find_one({"_id": ObjectId(repair_id)})
+    if not orden:
+        raise HTTPException(status_code=404, detail="Reparación no encontrada")
+    if orden.get("estado") not in ESTADOS_EDITABLES:
+        raise HTTPException(
+            status_code=400,
+            detail=f"La orden está «{NOMBRE_ESTADO.get(orden.get('estado'), orden.get('estado'))}»: "
+                   "solo se puede editar antes de que empiece la reparación.",
+        )
+
+    if not ObjectId.is_valid(datos.cliente_id):
+        raise HTTPException(status_code=400, detail="El cliente elegido no existe. Volvé a seleccionarlo.")
+    cliente = await db.clientes.find_one({"_id": ObjectId(datos.cliente_id)})
+    if not cliente:
+        raise HTTPException(status_code=400, detail="El cliente elegido no existe. Volvé a seleccionarlo.")
+    eq_ant = orden.get("equipo") or {}
+    datos_equipo = datos.equipo.model_dump()
+    # Quien no ve el código de desbloqueo (o no lo cambia) lo manda vacío: se conserva
+    if (not (datos_equipo.get("bloqueo_valor") or "").strip()
+            and (datos_equipo.get("bloqueo_tipo") or "ninguno") == (eq_ant.get("bloqueo_tipo") or "ninguno")
+            and eq_ant.get("bloqueo_valor")):
+        datos_equipo["bloqueo_valor"] = eq_ant["bloqueo_valor"]
+    # Lo que no se edita acá (fotos, etc.) se mantiene
+    equipo = {**eq_ant, **validar_bloqueo(datos_equipo)}
+    equipo.pop("bloqueo_oculto", None)
+    equipo["marca"] = (equipo.get("marca") or "").strip()
+    equipo["modelo"] = (equipo.get("modelo") or "").strip()
+    if not equipo["marca"] or not equipo["modelo"]:
+        raise HTTPException(status_code=400, detail="Completá la marca y el modelo del equipo")
+    fecha = validar_fecha_estimada(datos.fecha_estimada_entrega)
+    tipos = [t.model_dump() for t in datos.tipos_reparacion]
+    precio_total = redondear(sum(t["precio"] for t in tipos))
+    total_pagado = orden.get("total_pagado", 0) or 0
+    if precio_total < total_pagado - 0.01:
+        raise HTTPException(
+            status_code=400,
+            detail=f"El presupuesto ({_pesos(precio_total)}) no puede ser menor a lo que el cliente ya pagó ({_pesos(total_pagado)}).",
+        )
+    if datos.vendedor_id and datos.vendedor_id != orden.get("vendedor_id"):
+        vendedor = await persona(db, datos.vendedor_id, ROLES_VENDEDOR + ("tecnico",), "vendedor")
+    else:
+        vendedor = {"id": orden.get("vendedor_id"), "nombre": orden.get("vendedor_nombre")}
+
+    nuevo = {
+        "cliente_id": datos.cliente_id,
+        "equipo": equipo,
+        "vendedor_id": vendedor["id"],
+        "vendedor_nombre": vendedor["nombre"],
+        "fecha_estimada_entrega": fecha,
+        "tipos_reparacion": tipos,
+        "precio_total": precio_total,
+        "saldo_pendiente": redondear(precio_total - total_pagado),
+        "notas_internas": (datos.notas_internas or "").strip() or None,
+        "garantia_dias": datos.garantia_dias,
+        # Con reparaciones definidas queda ingresada; sin ellas, en diagnóstico
+        "estado": "ingresada" if tipos else "en_diagnostico",
+    }
+
+    # Qué cambió (para el registro de actividad; el código de desbloqueo no se muestra)
+    cambios = []
+    if datos.cliente_id != orden.get("cliente_id"):
+        anterior = await db.clientes.find_one({"_id": ObjectId(orden["cliente_id"])}) if ObjectId.is_valid(orden.get("cliente_id") or "") else None
+        nombre = lambda c: f"{c.get('nombre', '')} {c.get('apellido', '') or ''}".strip() if c else "—"
+        cambios.append(f"cliente: {nombre(anterior)} → {nombre(cliente)}")
+    if (eq_ant.get("marca"), eq_ant.get("modelo")) != (equipo["marca"], equipo["modelo"]):
+        cambios.append(f"equipo: {eq_ant.get('marca')} {eq_ant.get('modelo')} → {equipo['marca']} {equipo['modelo']}")
+    if (eq_ant.get("imei") or None) != (equipo.get("imei") or None):
+        cambios.append(f"IMEI: {eq_ant.get('imei') or '—'} → {equipo.get('imei') or '—'}")
+    if (eq_ant.get("problema_descripcion") or "") != (equipo.get("problema_descripcion") or ""):
+        cambios.append("falla descripta")
+    if (eq_ant.get("bloqueo_tipo") or "ninguno", eq_ant.get("bloqueo_valor") or "") != (equipo.get("bloqueo_tipo") or "ninguno", equipo.get("bloqueo_valor") or ""):
+        cambios.append(f"desbloqueo ({NOMBRES_BLOQUEO.get(equipo.get('bloqueo_tipo') or 'ninguno', equipo.get('bloqueo_tipo'))})")
+    nombres_tipos = lambda ts: ", ".join(t["nombre"] for t in ts) or "sin definir"
+    if [(t.get("tipo_id"), t.get("precio")) for t in orden.get("tipos_reparacion", [])] != [(t["tipo_id"], t["precio"]) for t in tipos]:
+        cambios.append(f"reparaciones: {nombres_tipos(orden.get('tipos_reparacion', []))} ({_pesos(orden.get('precio_total'))})"
+                       f" → {nombres_tipos(tipos)} ({_pesos(precio_total)})")
+    if orden.get("fecha_estimada_entrega") != fecha:
+        cambios.append(f"entrega estimada: {orden.get('fecha_estimada_entrega') or '—'} → {fecha or '—'}")
+    if orden.get("garantia_dias") != datos.garantia_dias:
+        cambios.append(f"garantía: {orden.get('garantia_dias')} → {datos.garantia_dias} días")
+    if vendedor["id"] != orden.get("vendedor_id"):
+        cambios.append(f"atendió: {orden.get('vendedor_nombre') or '—'} → {vendedor['nombre']}")
+    if (orden.get("notas_internas") or None) != nuevo["notas_internas"]:
+        cambios.append("notas internas")
+
+    if not cambios:
+        return format_repair(orden, current_user)
+
+    await db.reparaciones.update_one({"_id": orden["_id"]}, {"$set": nuevo})
+    await registrar_marca_modelo(db, equipo["marca"], equipo["modelo"])
+    await registrar_auditoria(
+        db=db,
+        usuario_id=current_user["user_id"],
+        rol=current_user["role"],
+        accion="actualizar",
+        modulo="reparaciones",
+        descripcion=f"Orden {orden['numero_orden']} editada — " + "; ".join(cambios),
+    )
+    orden.update(nuevo)
+    return format_repair(orden, current_user)
+
 
 @router.put("/{repair_id}/cancelar")
 async def cancel_repair(repair_id: str, current_user: dict = Depends(get_current_user)):

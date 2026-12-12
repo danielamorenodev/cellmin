@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import InputNumero from "../components/ui/InputNumero";
+import SelectorProducto from "../components/ui/SelectorProducto";
 import {
   ArrowDownCircle,
   ArrowUpCircle,
@@ -48,12 +49,6 @@ function MovimientoModal({ onClose, onSave, productoInicial = null, sucursalInic
     });
   }, []);
 
-  const handleProductoChange = (id) => {
-    const p = productos.find((p) => p.id === id);
-    setProductoSeleccionado(p);
-    setForm({ ...form, producto_id: id, variante_nombre: "" });
-  };
-
   const varianteSel = productoSeleccionado?.variantes?.find(
     (v) => v.nombre === form.variante_nombre,
   );
@@ -66,6 +61,14 @@ function MovimientoModal({ onClose, onSave, productoInicial = null, sucursalInic
     e.preventDefault();
     if (!form.sucursal) {
       toast.error("Elegí la sucursal del movimiento");
+      return;
+    }
+    if (!productoSeleccionado) {
+      toast.error("Elegí el producto");
+      return;
+    }
+    if (productoSeleccionado.tiene_variantes && !form.variante_nombre) {
+      toast.error("Elegí la variante");
       return;
     }
     const cantidad = parseInt(form.cantidad);
@@ -102,7 +105,7 @@ function MovimientoModal({ onClose, onSave, productoInicial = null, sucursalInic
 
   return (
     <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-2xl w-full max-w-md shadow-xl">
+      <div className="bg-white rounded-2xl w-full max-w-lg max-h-[92vh] overflow-y-auto shadow-xl">
         <div className="p-6 border-b border-gray-100">
           <h2 className="text-lg font-semibold text-gray-800">
             Nuevo Movimiento de Stock
@@ -135,46 +138,27 @@ function MovimientoModal({ onClose, onSave, productoInicial = null, sucursalInic
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              Producto *
-            </label>
-            <select
-              required
-              value={form.producto_id}
-              onChange={(e) => handleProductoChange(e.target.value)}
-              className="w-full px-3 py-2 border border-gray-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-            >
-              <option value="">Seleccionar producto</option>
-              {productos.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.nombre}
-                </option>
-              ))}
-            </select>
+            <p className="block text-sm font-medium text-gray-700 mb-1">Producto *</p>
+            <SelectorProducto
+              productos={productos}
+              sucursal={form.sucursal || undefined}
+              elegido={form.producto_id ? { producto_id: form.producto_id, variante_nombre: form.variante_nombre } : null}
+              onElegir={(p, v) => {
+                setProductoSeleccionado(p);
+                setForm((f) => ({ ...f, producto_id: p.id, variante_nombre: v?.nombre || "" }));
+              }}
+            />
+            {productoSeleccionado && (
+              <p className="mt-2 text-sm text-gray-700 bg-blue-50 rounded-xl px-3 py-2">
+                <span className="font-medium break-words">{productoSeleccionado.nombre}</span>
+                {productoSeleccionado.tiene_variantes && (
+                  <span className="block text-xs text-gray-600">
+                    {form.variante_nombre || "Elegí la variante en la lista"}
+                  </span>
+                )}
+              </p>
+            )}
           </div>
-
-          {productoSeleccionado?.tiene_variantes && (
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Variante *
-              </label>
-              <select
-                required
-                value={form.variante_nombre}
-                onChange={(e) =>
-                  setForm({ ...form, variante_nombre: e.target.value })
-                }
-                className="w-full px-3 py-2 border border-gray-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-              >
-                <option value="">Seleccionar variante</option>
-                {productoSeleccionado.variantes.map((v) => (
-                  <option key={v.nombre} value={v.nombre}>
-                    {v.nombre} (Stock: {stockEn(v, form.sucursal)})
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
 
           {itemStock && form.sucursal && (
             <p className="text-sm text-gray-600 bg-gray-50 rounded-xl px-3 py-2">

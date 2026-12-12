@@ -23,6 +23,7 @@ import {
   Lock,
   Unlock,
   Undo2,
+  Repeat,
 } from "lucide-react";
 import { ventasService } from "../services/ventas.service";
 import { productosService } from "../services/productos.service";
@@ -69,7 +70,8 @@ import { useTabla } from "../hooks/useTabla";
 import TicketVenta from "../components/ui/TicketVenta";
 import DetalleVenta from "../components/ui/DetalleVenta";
 import DevolucionModal, { DevolucionRegistrada, ListaDevoluciones } from "../components/ui/DevolucionVenta";
-import { imprimirDevolucion, quedaParaDevolver } from "../utils/devoluciones";
+import CambioModal from "../components/ui/CambioVenta";
+import { estadoVenta, imprimirDevolucion, quedaParaDevolver } from "../utils/devoluciones";
 import { useEmailConfigurado, preferenciaEmail, avisarEnvio } from "../hooks/useEmail";
 import { CampoEnviarEmail, EnviarEmailModal } from "../components/ui/EnvioEmail";
 import EnviarWhatsApp from "../components/ui/EnviarWhatsApp";
@@ -124,10 +126,12 @@ function OpcionBusqueda({ opcion, activa, enCarrito, onElegir, onHover }) {
     >
       <div className="flex-1 min-w-0">
         <p
-          className={`text-sm font-medium truncate ${agotado ? "text-gray-500" : "text-gray-800"}`}
+          className={`text-sm font-medium line-clamp-2 break-words ${agotado ? "text-gray-500" : "text-gray-800"}`}
+          title={opcion.nombre}
         >
-          {opcion.nombre}
+          {opcion.producto.nombre}
         </p>
+        {opcion.variante && <p className="text-xs text-gray-500 break-words">{opcion.variante.nombre}</p>}
         <div className="flex items-center gap-2 mt-0.5 flex-wrap">
           <span
             className={`text-sm font-semibold ${agotado ? "text-gray-500" : "text-gray-700"}`}
@@ -193,6 +197,8 @@ function NuevaVentaModal({ onClose, onSave, sucursal }) {
   const enviando = useRef(false);
   const [montoEditado, setMontoEditado] = useState(false);
   const cotizacion = useCotizacion();
+  // Saldo a favor del cliente elegido (de un cambio o una devolución)
+  const [usarSaldo, setUsarSaldo] = useState(false);
 
   useEffect(() => {
     Promise.all([productosService.getAll(), clientesService.getAll()]).then(
@@ -328,6 +334,7 @@ function NuevaVentaModal({ onClose, onSave, sucursal }) {
           nombre_producto: variante
             ? `${producto.nombre} — ${variante.nombre}`
             : producto.nombre,
+          nombre_base: producto.nombre,
           cantidad: 1,
           precio_unitario: precio,
           subtotal: precio,
@@ -407,6 +414,11 @@ function NuevaVentaModal({ onClose, onSave, sucursal }) {
   // pago; en crédito, el del plan) sobre la parte de la lista que cubre.
   const subtotal = carrito.reduce((acc, item) => acc + item.subtotal, 0);
   const fraccion = fraccionConDescuento(carrito);
+  // El saldo a favor cubre esa parte del precio de lista; los medios, el resto
+  const saldoCliente = clientes.find((c) => c.id === form.cliente_id)?.saldo_a_favor || 0;
+  const saldoUsado = usarSaldo ? Math.round(Math.min(saldoCliente, subtotal) * 100) / 100 : 0;
+  const lista = Math.round((subtotal - saldoUsado) * 100) / 100;
+  const sinCobro = saldoUsado > 0 && lista <= 0.005;
 
   // Con medio "dólares" el monto de la línea es en US$. Todo se compara en
   // pesos con la cotización del dólar; lo que sobra es el vuelto.
@@ -429,11 +441,16 @@ function NuevaVentaModal({ onClose, onSave, sucursal }) {
   const unico = pagos[0];
   const esCobroEnEfectivo = !pagoMixto && (unico?.metodo === "efectivo" || unico?.metodo === "usd");
 
-  let totalACobrar, vuelto = null, faltaCobrar = null, mixtoExcede = false, ajusteMedio, textoAjuste, mixto = null;
-  if (!pagoMixto) {
-    const simple = cobroSimple(subtotal, unico.metodo, cfgCobro, recargoPlan(unico, tarjetas), fraccion);
-    totalACobrar = simple.cobrado;
-    ajusteMedio = Math.round((simple.cobrado - subtotal) * 100) / 100;
+  // aCobrar: lo que se cobra con los medios; totalACobrar: más el saldo a favor usado
+  let aCobrar, vuelto = null, faltaCobrar = null, mixtoExcede = false, ajusteMedio, textoAjuste, mixto = null;
+  if (sinCobro) {
+    aCobrar = 0;
+    ajusteMedio = 0;
+    textoAjuste = "Sin descuento";
+  } else if (!pagoMixto) {
+    const simple = cobroSimple(lista, unico.metodo, cfgCobro, recargoPlan(unico, tarjetas), fraccion);
+    aCobrar = simple.cobrado;
+    ajusteMedio = Math.round((simple.cobrado - lista) * 100) / 100;
     // Se muestra el % configurado; si hay productos sin descuento, se aclara
     const configurado = unico.metodo === "credito" ? simple.pct : Number(cfgCobro.ajustes[unico.metodo]) || 0;
     const parcial = configurado < 0 && fraccion < 1;
@@ -443,20 +460,21 @@ function NuevaVentaModal({ onClose, onSave, sucursal }) {
         }`
       : "Sin descuento";
     if (esCobroEnEfectivo) {
-      const diferencia = pesosDe(unico) - totalACobrar;
+      const diferencia = pesosDe(unico) - aCobrar;
       if (diferencia > 0.005) vuelto = Math.round(diferencia * 100) / 100;
       if (diferencia < -0.01) faltaCobrar = -diferencia;
     }
   } else {
-    mixto = calcularMixto(subtotal, pagos.map((p) => ({ ...p, pesos: pesosDe(p) })), cfgCobro, tarjetas, fraccion);
-    totalACobrar = mixto.total;
-    ajusteMedio = Math.round((mixto.total - subtotal) * 100) / 100;
+    mixto = calcularMixto(lista, pagos.map((p) => ({ ...p, pesos: pesosDe(p) })), cfgCobro, tarjetas, fraccion);
+    aCobrar = mixto.total;
+    ajusteMedio = Math.round((mixto.total - lista) * 100) / 100;
     textoAjuste = "Descuentos y recargos";
     if (mixto.vuelto > 0) vuelto = mixto.vuelto;
     if (mixto.estado === "falta") faltaCobrar = mixto.falta;
     mixtoExcede = mixto.estado === "sobra";
   }
-  const faltaTarjeta = pagos.some(
+  const totalACobrar = Math.round((aCobrar + saldoUsado) * 100) / 100;
+  const faltaTarjeta = !sinCobro && pagos.some(
     (p) =>
       (p.metodo === "debito" || p.metodo === "credito") &&
       tarjetas.some((t) => t[p.metodo]) &&
@@ -467,10 +485,10 @@ function NuevaVentaModal({ onClose, onSave, sucursal }) {
   useEffect(() => {
     const p = pagos[0];
     if (!pagoMixto && (p?.metodo === "efectivo" || p?.metodo === "usd") && !montoEditado) {
-      const sugerido = desdePesos(p.metodo, totalACobrar);
+      const sugerido = desdePesos(p.metodo, aCobrar);
       if (sugerido !== p.monto) setPagos([{ ...p, monto: sugerido }]);
     }
-  }, [totalACobrar, pagoMixto, pagos[0]?.metodo, montoEditado, cotizacion.venta]);
+  }, [aCobrar, pagoMixto, pagos[0]?.metodo, montoEditado, cotizacion.venta]);
 
   const puedeConfirmar =
     carrito.length > 0 &&
@@ -487,7 +505,7 @@ function NuevaVentaModal({ onClose, onSave, sucursal }) {
     if (!pagoMixto || nuevos.length !== 2) return nuevos;
     const otro = index === 0 ? 1 : 0;
     const { f } = factorMedio(nuevos[index].metodo, cfgCobro.ajustes, recargoPlan(nuevos[index], tarjetas), fraccion);
-    const resto = Math.max(0, subtotal - pesosDe(nuevos[index]) / f);
+    const resto = Math.max(0, lista - pesosDe(nuevos[index]) / f);
     const copia = [...nuevos];
     copia[otro] = { ...copia[otro], monto: montoDeLinea(copia[otro], resto) };
     return copia;
@@ -573,7 +591,7 @@ function NuevaVentaModal({ onClose, onSave, sucursal }) {
         clientes.find((c) => c.id === form.cliente_id)
           ? `Cliente: ${clientes.find((c) => c.id === form.cliente_id).nombre}`
           : "Consumidor final"
-      }`,
+      }${saldoUsado > 0 ? ` · Saldo a favor usado: ${formatCurrency(saldoUsado)}` : ""}`,
       textoConfirmar: "Sí, registrar la venta",
     });
     if (!seguro) {
@@ -600,7 +618,8 @@ function NuevaVentaModal({ onClose, onSave, sucursal }) {
         email_destino: conEmail ? emailDestino.trim() : null,
         vendedor_id: vendedorId || null,
         total: totalACobrar,
-        pagos: pagos.map((p) => ({
+        usar_saldo: saldoUsado,
+        pagos: sinCobro ? [] : pagos.map((p) => ({
           metodo: p.metodo,
           monto: parseFloat(p.monto) || 0,
           tarjeta_id: p.tarjeta_id || null,
@@ -776,9 +795,12 @@ function NuevaVentaModal({ onClose, onSave, sucursal }) {
                     className="flex flex-wrap items-center gap-x-3 gap-y-2 p-3 bg-gray-50 rounded-xl"
                   >
                     <div className="basis-full sm:basis-0 sm:flex-1 min-w-0">
-                      <p className="text-sm font-medium text-gray-800 sm:truncate">
-                        {item.nombre_producto}
+                      <p className="text-sm font-medium text-gray-800 line-clamp-2 break-words" title={item.nombre_producto}>
+                        {item.nombre_base}
                       </p>
+                      {item.variante_nombre && (
+                        <p className="text-xs text-gray-600 break-words">{item.variante_nombre}</p>
+                      )}
                       <p className="text-xs text-gray-500">
                         {formatCurrency(item.precio_unitario)} c/u · stock{" "}
                         {item.stock_disponible}
@@ -897,9 +919,22 @@ function NuevaVentaModal({ onClose, onSave, sucursal }) {
                 <SelectorCliente
                   clientes={clientes}
                   value={form.cliente_id}
-                  onChange={(id) => {
+                  onChange={async (id) => {
                     setForm({ ...form, cliente_id: id });
-                    setEmailDestino(clientes.find((c) => c.id === id)?.email || "");
+                    const elegido = clientes.find((c) => c.id === id);
+                    setEmailDestino(elegido?.email || "");
+                    setUsarSaldo(false);
+                    if (elegido?.saldo_a_favor > 0) {
+                      setUsarSaldo(
+                        await confirmar({
+                          titulo: "Saldo a favor",
+                          mensaje: `${elegido.nombre} tiene ${formatCurrency(elegido.saldo_a_favor)} de saldo a favor. ¿Usar saldo a favor en esta venta?`,
+                          detalle: "Se resta del total. Si la venta es menor, lo que sobra le sigue quedando a favor.",
+                          textoConfirmar: "Sí, usar el saldo",
+                          textoCancelar: "No",
+                        }),
+                      );
+                    }
                   }}
                   onNuevo={(texto) => setNuevoCliente(texto)}
                 />
@@ -949,7 +984,30 @@ function NuevaVentaModal({ onClose, onSave, sucursal }) {
               />
             )}
 
+            {saldoCliente > 0 && (
+              <label className="flex items-center justify-between gap-3 px-4 py-3 rounded-xl border border-green-200 bg-green-50 cursor-pointer">
+                <span className="flex items-center gap-2 text-sm text-green-800">
+                  <input
+                    type="checkbox"
+                    checked={usarSaldo}
+                    onChange={(e) => setUsarSaldo(e.target.checked)}
+                    className="w-4 h-4 text-green-600"
+                  />
+                  Usar saldo a favor
+                </span>
+                <span className="text-sm font-medium text-green-800">
+                  {formatCurrency(saldoCliente)} disponible
+                </span>
+              </label>
+            )}
+
             {/* Pago */}
+            {sinCobro ? (
+              <p className="text-sm text-green-800 bg-green-50 rounded-xl px-4 py-3">
+                El saldo a favor cubre toda la venta: no hay nada que cobrar.
+                {saldoCliente > saldoUsado && ` Le quedan ${formatCurrency(saldoCliente - saldoUsado)} a favor.`}
+              </p>
+            ) : (
             <div className="bg-gray-50 rounded-xl p-4 space-y-3">
               <div className="flex items-center justify-between">
                 <p className="text-sm font-medium text-gray-700">
@@ -1029,7 +1087,7 @@ function NuevaVentaModal({ onClose, onSave, sucursal }) {
                   <CamposTarjeta
                     pago={pago}
                     tarjetas={tarjetas}
-                    cobrado={pagoMixto ? pesosDe(pago) : totalACobrar}
+                    cobrado={pagoMixto ? pesosDe(pago) : aCobrar}
                     onChange={(datos) => cambiarTarjeta(index, datos)}
                     className="col-span-2"
                   />
@@ -1088,6 +1146,7 @@ function NuevaVentaModal({ onClose, onSave, sucursal }) {
                 </p>
               )}
             </div>
+            )}
 
             <div>
               <label className="block text-sm font-medium text-gray-500 mb-1">
@@ -1105,13 +1164,19 @@ function NuevaVentaModal({ onClose, onSave, sucursal }) {
 
         {/* Pie fijo: totales y confirmación */}
         <div className="shrink-0 border-t border-gray-200 bg-gray-50 px-6 py-4 flex flex-col md:flex-row md:items-center gap-4">
-          <div className="flex-1 grid grid-cols-2 sm:grid-cols-4 gap-x-6 gap-y-1 text-sm">
+          <div className={`flex-1 grid grid-cols-2 ${saldoUsado > 0 ? "sm:grid-cols-5" : "sm:grid-cols-4"} gap-x-6 gap-y-1 text-sm`}>
             <div>
               <p className="text-xs text-gray-500">Precio de lista</p>
               <p className="font-medium text-gray-700">
                 {formatCurrency(subtotal)}
               </p>
             </div>
+            {saldoUsado > 0 && (
+              <div>
+                <p className="text-xs text-gray-500">Saldo a favor</p>
+                <p className="font-medium text-green-700">- {formatCurrency(saldoUsado)}</p>
+              </div>
+            )}
             <div>
               <p className="text-xs text-gray-500">{textoAjuste}</p>
               <p
@@ -1123,11 +1188,11 @@ function NuevaVentaModal({ onClose, onSave, sucursal }) {
               </p>
             </div>
             <div>
-              <p className="text-xs text-gray-500">Total a cobrar</p>
+              <p className="text-xs text-gray-500">{saldoUsado > 0 ? "A cobrar" : "Total a cobrar"}</p>
               <p className="text-xl font-bold text-gray-800">
-                {formatCurrency(totalACobrar)}
+                {formatCurrency(aCobrar)}
               </p>
-              <PrecioUSD pesos={totalACobrar} />
+              <PrecioUSD pesos={aCobrar} />
             </div>
             <div>
               {vuelto !== null && (
@@ -1161,7 +1226,7 @@ function NuevaVentaModal({ onClose, onSave, sucursal }) {
           >
             {loading
               ? "Registrando..."
-              : `Confirmar venta — ${formatCurrency(totalACobrar)}`}
+              : `Confirmar venta — ${formatCurrency(aCobrar)}`}
           </button>
         </div>
       </div>
@@ -1198,6 +1263,7 @@ function construirAcciones({
   onEnviarEmail,
   onWhatsApp,
   onDevolver,
+  onCambiar,
 }) {
   return [
     {
@@ -1225,6 +1291,11 @@ function construirAcciones({
       icono: <MessageCircle size={15} />,
       onClick: () => onWhatsApp(venta),
     },
+    onCambiar && {
+      label: "Cambiar productos",
+      icono: <Repeat size={15} />,
+      onClick: () => onCambiar(venta),
+    },
     onDevolver && {
       label: "Registrar devolución",
       icono: <Undo2 size={15} />,
@@ -1249,6 +1320,7 @@ function FilaVenta({
   onEnviarEmail,
   onWhatsApp,
   onDevolver,
+  onCambiar,
   onVerDetalle,
 }) {
   const [expandido, setExpandido] = useState(false);
@@ -1291,22 +1363,8 @@ function FilaVenta({
           {formatCurrency(venta.total)}
         </td>
         <td className="col-centro px-6 py-4 ">
-          <span
-            className={`px-2 py-1 rounded-lg text-xs font-medium ${
-              venta.estado !== "completada"
-                ? "bg-red-100 text-red-700"
-                : venta.devoluciones?.length
-                  ? "bg-orange-100 text-orange-700"
-                  : "bg-green-100 text-green-700"
-            }`}
-          >
-            {venta.estado !== "completada"
-              ? "Cancelada"
-              : venta.devoluciones?.length
-                ? quedaParaDevolver(venta)
-                  ? "Con devolución"
-                  : "Devuelta"
-                : "Completada"}
+          <span className={`px-2 py-1 rounded-lg text-xs font-medium ${estadoVenta(venta).color}`}>
+            {estadoVenta(venta).texto}
           </span>
         </td>
         <td className="col-acc px-6 py-4 ">
@@ -1327,6 +1385,7 @@ function FilaVenta({
                 onEnviarEmail,
                 onWhatsApp,
                 onDevolver,
+                onCambiar,
               })}
             />
           </div>
@@ -1417,6 +1476,7 @@ function CardVentaMobile({
   onEnviarEmail,
   onWhatsApp,
   onDevolver,
+  onCambiar,
   onVerDetalle,
 }) {
   const [expandido, setExpandido] = useState(false);
@@ -1433,22 +1493,8 @@ function CardVentaMobile({
           >
             {venta.numero_venta}
           </button>
-          <span
-            className={`px-2 py-1 rounded-lg text-xs font-medium ${
-              venta.estado !== "completada"
-                ? "bg-red-100 text-red-700"
-                : venta.devoluciones?.length
-                  ? "bg-orange-100 text-orange-700"
-                  : "bg-green-100 text-green-700"
-            }`}
-          >
-            {venta.estado !== "completada"
-              ? "Cancelada"
-              : venta.devoluciones?.length
-                ? quedaParaDevolver(venta)
-                  ? "Con devolución"
-                  : "Devuelta"
-                : "Completada"}
+          <span className={`px-2 py-1 rounded-lg text-xs font-medium ${estadoVenta(venta).color}`}>
+            {estadoVenta(venta).texto}
           </span>
         </div>
         <div className="space-y-1 text-sm text-gray-600">
@@ -1487,6 +1533,7 @@ function CardVentaMobile({
                 onEnviarEmail,
                 onWhatsApp,
                 onDevolver,
+                onCambiar,
               })}
             />
           </div>
@@ -1674,6 +1721,7 @@ export default function Ventas() {
   const [cajasAbiertas, setCajasAbiertas] = useState([]);
   // Devolución en curso y la recién registrada (para imprimir / WhatsApp)
   const [ventaDevolver, setVentaDevolver] = useState(null);
+  const [ventaCambio, setVentaCambio] = useState(null);
   const [devolucionHecha, setDevolucionHecha] = useState(null);
   const [whatsAppDevolucion, setWhatsAppDevolucion] = useState(null);
   const eligeSucursal = (esVendedor && user?.sucursales?.length > 1) || (esAdmin && adminSinCaja);
@@ -2255,6 +2303,7 @@ export default function Ventas() {
                     onEnviarEmail={emailConfigurado ? setEmailDe : undefined}
                     onWhatsApp={setWhatsAppDe}
                     onDevolver={puedeDevolver(venta) ? setVentaDevolver : null}
+                    onCambiar={puedeDevolver(venta) ? setVentaCambio : null}
                   />
                 ))}
               </tbody>
@@ -2278,6 +2327,7 @@ export default function Ventas() {
                 onEnviarEmail={emailConfigurado ? setEmailDe : undefined}
                     onWhatsApp={setWhatsAppDe}
                 onDevolver={puedeDevolver(venta) ? setVentaDevolver : null}
+                onCambiar={puedeDevolver(venta) ? setVentaCambio : null}
               />
             ))}
           </div>
@@ -2336,6 +2386,19 @@ export default function Ventas() {
           onHecha={(devolucion) => {
             setDevolucionHecha({ venta: ventaDevolver, devolucion });
             setVentaDevolver(null);
+            fetchData();
+          }}
+        />
+      )}
+
+      {ventaCambio && (
+        <CambioModal
+          venta={ventaCambio}
+          cliente={clientes.find((c) => c.id === ventaCambio.cliente_id)}
+          onClose={() => setVentaCambio(null)}
+          onHecho={(actualizada, devolucion) => {
+            if (devolucion) setDevolucionHecha({ venta: actualizada, devolucion });
+            setVentaCambio(null);
             fetchData();
           }}
         />

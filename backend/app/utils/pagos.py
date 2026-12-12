@@ -7,6 +7,10 @@ from app.utils.cotizacion import cotizacion_venta
 
 USD = "usd"
 METODOS_VALIDOS = ("efectivo", "transferencia", "debito", "credito", USD)
+# Pagos que no son dinero: saldo a favor del cliente y lo entregado en un
+# cambio. No entran a la caja ni suman en los reportes por medio de pago.
+SALDO, CAMBIO = "saldo", "cambio"
+SIN_DINERO = (SALDO, CAMBIO)
 
 
 # Efectivo y dólares se cargan una sola vez por cobro; tarjetas y

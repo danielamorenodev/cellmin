@@ -43,7 +43,7 @@ def test_una_venta_no_cambia_la_fecha(client, admin, cajero):
 
 def test_productos_vendidos_lista_todos_y_respeta_el_periodo(client, admin, cajero):
     a = _producto(client, admin, nombre="Funda")
-    b = _producto(client, admin, nombre="Cargador")
+    _producto(client, admin, nombre="Cargador")  # sin ventas: también se lista
     _abrir_caja(client, cajero)
     assert _vender(client, cajero, a, cantidad=2).status_code == 200
     assert _vender(client, cajero, a, cantidad=1).status_code == 200

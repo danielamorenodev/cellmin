@@ -209,6 +209,8 @@ async def get_ventas_report(
         dia = dia_local(d["fecha"])
         por_dia[dia] = por_dia.get(dia, 0) - d["monto"]
         for p in pagos_de_devolucion(d):
+            if p.get("por_cambio"):  # quedó en el negocio: pagó lo que se llevó en el cambio
+                continue
             por_metodo[p["metodo"]] = por_metodo.get(p["metodo"], 0) - p["monto"]
         por_sucursal[d["sucursal"]] = por_sucursal.get(d["sucursal"], 0) - d["monto"]
         # Al vendedor de la venta original: así la suma por vendedor da el total

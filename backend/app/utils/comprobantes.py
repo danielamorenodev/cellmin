@@ -17,6 +17,7 @@ SUCURSALES = {
 METODOS = {
     "efectivo": "Efectivo", "transferencia": "Transferencia", "debito": "Débito",
     "credito": "Crédito", "usd": "Dólares",
+    "saldo": "Saldo a favor", "cambio": "A cuenta por cambio",
 }
 
 

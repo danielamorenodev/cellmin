@@ -345,8 +345,11 @@ function SelectorTipos({ tiposDisponibles, tiposSeleccionados, onToggle, onCrear
   );
 }
 
-function NuevaReparacionModal({ onClose, onSave, cajaAbierta, userRol }) {
+// Con "orden" edita esa orden (solo en diagnóstico o ingresada): no cambia la
+// sucursal ni cobra seña, y no avisa al cliente.
+function NuevaReparacionModal({ onClose, onSave, cajaAbierta, userRol, orden = null }) {
   const { user } = useAuth();
+  const edicion = !!orden;
   // La orden queda en la sucursal de la caja del usuario (el servidor lo define);
   // si no tiene caja abierta, en su primera sucursal.
   const { porDefecto: sucursalUsuario, opciones: sucursalesOpc } = useSucursales();
@@ -356,25 +359,50 @@ function NuevaReparacionModal({ onClose, onSave, cajaAbierta, userRol }) {
   const [clientes, setClientes] = useState([]);
   const [tiposDisponibles, setTiposDisponibles] = useState([]);
   const [showNuevoCliente, setShowNuevoCliente] = useState(false);
-  const [tiposSeleccionados, setTiposSeleccionados] = useState([]);
-  const [form, setForm] = useState({
-    cliente_id: "",
-    equipo: {
-      marca: "",
-      modelo: "",
-      imei: "",
-      problema_descripcion: "",
-      bloqueo_tipo: "ninguno",
-      bloqueo_valor: "",
-    },
-    notas_internas: "",
-    garantia_dias: 90,
-    sucursal: sucursalUsuario,
-    estado: "en_diagnostico",
-    // Quién toma la orden (por defecto, el usuario conectado) y cuándo se promete
-    vendedor_id: user?.id && user?.rol !== "deposito" ? user.id : "",
-    fecha_estimada_entrega: sumarDias(3),
-  });
+  const [tiposSeleccionados, setTiposSeleccionados] = useState(() =>
+    (orden?.tipos_reparacion || []).map((t) => ({ tipo_id: t.tipo_id, nombre: t.nombre, precio: t.precio })),
+  );
+  const [form, setForm] = useState(() =>
+    edicion
+      ? {
+          cliente_id: orden.cliente_id || "",
+          equipo: {
+            marca: orden.equipo?.marca || "",
+            modelo: orden.equipo?.modelo || "",
+            imei: orden.equipo?.imei || "",
+            problema_descripcion: orden.equipo?.problema_descripcion || "",
+            bloqueo_tipo: orden.equipo?.bloqueo_tipo || "ninguno",
+            bloqueo_valor: orden.equipo?.bloqueo_valor || "",
+          },
+          notas_internas: orden.notas_internas || "",
+          garantia_dias: orden.garantia_dias ?? 90,
+          sucursal: orden.sucursal,
+          vendedor_id: orden.vendedor_id || "",
+          fecha_estimada_entrega: orden.fecha_estimada_entrega || "",
+        }
+      : {
+          cliente_id: "",
+          equipo: {
+            marca: "",
+            modelo: "",
+            imei: "",
+            problema_descripcion: "",
+            bloqueo_tipo: "ninguno",
+            bloqueo_valor: "",
+          },
+          notas_internas: "",
+          garantia_dias: 90,
+          sucursal: sucursalUsuario,
+          estado: "en_diagnostico",
+          // Quién toma la orden (por defecto, el usuario conectado) y cuándo se promete
+          vendedor_id: user?.id && user?.rol !== "deposito" ? user.id : "",
+          fecha_estimada_entrega: sumarDias(3),
+        },
+  );
+  // Quien no ve el código de desbloqueo lo deja vacío y se conserva el cargado
+  const codigoOculto =
+    edicion && !!orden.equipo?.bloqueo_oculto && form.equipo.bloqueo_tipo === orden.equipo?.bloqueo_tipo;
+  const conservaCodigo = codigoOculto && !form.equipo.bloqueo_valor;
   const [loading, setLoading] = useState(false);
   const [marcas, setMarcas] = useState([]);
   const personal = usePersonal();
@@ -406,7 +434,7 @@ function NuevaReparacionModal({ onClose, onSave, cajaAbierta, userRol }) {
   }, []);
 
   useEffect(() => {
-    if (cajaAbierta) {
+    if (cajaAbierta && !edicion) {
       cajaService
         .getActual()
         .then((c) => {
@@ -417,7 +445,7 @@ function NuevaReparacionModal({ onClose, onSave, cajaAbierta, userRol }) {
         })
         .catch(() => {});
     }
-  }, [cajaAbierta]);
+  }, [cajaAbierta, edicion]);
 
   // Marca y modelo: se eligen del catálogo o se crean en el momento
   const marcaElegida = marcas.find(
@@ -494,6 +522,32 @@ function NuevaReparacionModal({ onClose, onSave, cajaAbierta, userRol }) {
       ? Math.ceil((cotizacion.aUSD(pesos) ?? 0) * 100 - 1e-9) / 100
       : Math.round(pesos * 100) / 100;
 
+  const guardarEdicion = async () => {
+    const pagado = orden.total_pagado || 0;
+    if (precioTotal < pagado - 0.01) {
+      toast.error(`El presupuesto no puede ser menor a lo que el cliente ya pagó (${formatCurrency(pagado)})`);
+      return;
+    }
+    setLoading(true);
+    try {
+      const actualizada = await reparacionesService.editar(orden.id, {
+        cliente_id: form.cliente_id,
+        equipo: form.equipo,
+        vendedor_id: form.vendedor_id || null,
+        fecha_estimada_entrega: form.fecha_estimada_entrega || null,
+        tipos_reparacion: tiposSeleccionados,
+        notas_internas: form.notas_internas,
+        garantia_dias: Number(form.garantia_dias) || 0,
+      });
+      toast.success(`Orden ${orden.numero_orden} actualizada`);
+      onSave(actualizada);
+    } catch (error) {
+      toast.error(mensajeError(error, "No se pudo guardar la orden"));
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const handleSubmit = async (e, imprimir = false) => {
     e?.preventDefault();
     if (!form.cliente_id) {
@@ -506,18 +560,20 @@ function NuevaReparacionModal({ onClose, onSave, cajaAbierta, userRol }) {
       return;
     }
     const { bloqueo_tipo, bloqueo_valor } = form.equipo;
-    if (bloqueo_tipo === "patron" && bloqueo_valor.split("-").length < 4) {
+    // conservaCodigo: queda el código ya cargado (no se valida)
+    if (!conservaCodigo && bloqueo_tipo === "patron" && bloqueo_valor.split("-").length < 4) {
       toast.error("El patrón debe unir al menos 4 puntos");
       return;
-    }
-    if (bloqueo_tipo === "pin" && !/^\d{4,16}$/.test(bloqueo_valor)) {
+    } else if (conservaCodigo) {
+      // nada que validar
+    } else if (bloqueo_tipo === "pin" && !/^\d{4,16}$/.test(bloqueo_valor)) {
       toast.error("El PIN debe tener entre 4 y 16 números");
       return;
-    }
-    if (bloqueo_tipo === "password" && !bloqueo_valor.trim()) {
+    } else if (bloqueo_tipo === "password" && !bloqueo_valor.trim()) {
       toast.error("Ingresá la contraseña del equipo");
       return;
     }
+    if (edicion) return guardarEdicion();
     if (senaActiva) {
       if (montoIngresado <= 0) {
         toast.error("Ingresá el monto de la seña");
@@ -593,7 +649,7 @@ function NuevaReparacionModal({ onClose, onSave, cajaAbierta, userRol }) {
         <div className="bg-white rounded-2xl w-full max-w-6xl shadow-xl h-[90vh] flex flex-col overflow-hidden">
           <div className="shrink-0 p-6 border-b border-gray-100 bg-white flex items-center justify-between">
             <h2 className="text-lg font-semibold text-gray-800">
-              Nueva Orden de Reparación
+              {edicion ? `Editar orden ${orden.numero_orden}` : "Nueva Orden de Reparación"}
             </h2>
             <button data-cerrar
               onClick={onClose}
@@ -633,9 +689,15 @@ function NuevaReparacionModal({ onClose, onSave, cajaAbierta, userRol }) {
                 <label htmlFor="rep-sucursal" className="block text-xs text-gray-600 mb-1">
                   Sucursal de ingreso
                 </label>
-                {sucursalCaja || sucursalesOpc.length < 2 ? (
+                {edicion || sucursalCaja || sucursalesOpc.length < 2 ? (
                   <div
-                    title={sucursalCaja ? "Es la sucursal de tu caja abierta" : undefined}
+                    title={
+                      edicion
+                        ? "La sucursal no se cambia: para otra sucursal, cancelá la orden y creala de nuevo"
+                        : sucursalCaja
+                          ? "Es la sucursal de tu caja abierta"
+                          : undefined
+                    }
                     className="px-3 py-2 border border-gray-200 bg-gray-50 rounded-xl text-sm text-gray-700"
                   >
                     {nombreSucursal(form.sucursal)}
@@ -662,7 +724,7 @@ function NuevaReparacionModal({ onClose, onSave, cajaAbierta, userRol }) {
                 <input
                   id="rep-estimada"
                   type="date"
-                  min={fechaLocalISO()}
+                  min={edicion && form.fecha_estimada_entrega === orden.fecha_estimada_entrega ? undefined : fechaLocalISO()}
                   value={form.fecha_estimada_entrega}
                   onChange={(e) => setForm({ ...form, fecha_estimada_entrega: e.target.value })}
                   className="w-full px-3 py-2 border border-gray-300 rounded-xl text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
@@ -870,7 +932,9 @@ function NuevaReparacionModal({ onClose, onSave, cajaAbierta, userRol }) {
                 )}
                 {form.equipo.bloqueo_tipo !== "ninguno" && (
                   <p className="text-xs text-gray-500 sm:col-span-2">
-                    Se imprime solo en la copia del técnico.
+                    {codigoOculto
+                      ? "El código cargado no se muestra: dejalo vacío para conservarlo o escribí uno nuevo."
+                      : "Se imprime solo en la copia del técnico."}
                   </p>
                 )}
                 </div>
@@ -897,7 +961,7 @@ function NuevaReparacionModal({ onClose, onSave, cajaAbierta, userRol }) {
 
             {/* Estado automático */}
             <div className="bg-gray-50 rounded-xl p-3 flex items-center gap-2">
-              <span className="text-sm text-gray-600">Estado inicial:</span>
+              <span className="text-sm text-gray-600">{edicion ? "Estado:" : "Estado inicial:"}</span>
               <span
                 className={`px-2 py-1 rounded-lg text-xs font-medium ${ESTADOS_REP[estadoFinal]?.color}`}
               >
@@ -905,8 +969,14 @@ function NuevaReparacionModal({ onClose, onSave, cajaAbierta, userRol }) {
               </span>
             </div>
 
+            {edicion && (orden.total_pagado || 0) > 0 && (
+              <p className="text-xs text-gray-600 bg-gray-50 rounded-xl px-3 py-2">
+                Ya pagó {formatCurrency(orden.total_pagado)}: el presupuesto no puede quedar por debajo de eso.
+              </p>
+            )}
+
             {/* Seña */}
-            {userRol !== "tecnico" && (
+            {!edicion && userRol !== "tecnico" && (
               <div className="rounded-xl border border-gray-200 p-4 space-y-3">
                 <label
                   className={`flex items-center gap-2 ${senaDisponible ? "cursor-pointer" : "cursor-not-allowed"}`}
@@ -1052,6 +1122,7 @@ function NuevaReparacionModal({ onClose, onSave, cajaAbierta, userRol }) {
               </div>
             )}
 
+            {!edicion && (
             <label className="flex items-start gap-2 rounded-xl border border-gray-200 px-3 py-2.5 cursor-pointer text-sm text-gray-700">
               <input
                 type="checkbox"
@@ -1067,8 +1138,9 @@ function NuevaReparacionModal({ onClose, onSave, cajaAbierta, userRol }) {
                 </span>
               </span>
             </label>
+            )}
 
-            {emailConfigurado && (
+            {!edicion && emailConfigurado && (
               <CampoEnviarEmail
                 activo={enviarEmail}
                 onActivo={setEnviarEmail}
@@ -1109,8 +1181,9 @@ function NuevaReparacionModal({ onClose, onSave, cajaAbierta, userRol }) {
                 disabled={loading}
                 className="sm:w-44 py-2 bg-blue-600 text-white rounded-xl text-sm hover:bg-blue-700 disabled:bg-blue-400 transition"
               >
-                {loading ? "Creando..." : "Crear"}
+                {edicion ? (loading ? "Guardando..." : "Guardar cambios") : loading ? "Creando..." : "Crear"}
               </button>
+              {!edicion && (
               <button
                 type="button"
                 disabled={loading}
@@ -1120,6 +1193,7 @@ function NuevaReparacionModal({ onClose, onSave, cajaAbierta, userRol }) {
                 <Printer size={15} />
                 Crear e imprimir
               </button>
+              )}
             </div>
           </form>
         </div>
@@ -1609,6 +1683,7 @@ const ESTADO_ANTERIOR = { ingresada: "en_diagnostico", en_reparacion: "ingresada
 function construirAcciones({
   reparacion,
   siguienteEstado,
+  onEditarOrden,
   onEditarTipos,
   onUpdate,
   onCancelar,
@@ -1636,6 +1711,12 @@ function construirAcciones({
       icono: <DollarSign size={15} />,
       onClick: onCobrar,
     },
+    onEditarOrden &&
+      ["en_diagnostico", "ingresada"].includes(reparacion.estado) && {
+        label: "Editar orden",
+        icono: <Edit size={15} />,
+        onClick: () => onEditarOrden(reparacion),
+      },
     reparacion.estado === "en_diagnostico" && {
       label: "Definir reparación",
       icono: <PenLine size={15} />,
@@ -1851,6 +1932,7 @@ function FilaReparacion({
   clientes,
   tiposDisponibles,
   onUpdate,
+  onEditarOrden,
   onEditarTipos,
   onPago,
   cajaAbierta,
@@ -1963,6 +2045,7 @@ function FilaReparacion({
               acciones={construirAcciones({
                 reparacion,
                 siguienteEstado,
+                onEditarOrden,
                 onEditarTipos,
                 onUpdate,
                 onCancelar,
@@ -2101,6 +2184,7 @@ function CardReparacionMobile({
   clientes,
   tiposDisponibles,
   onUpdate,
+  onEditarOrden,
   onEditarTipos,
   onPago,
   cajaAbierta,
@@ -2213,6 +2297,7 @@ function CardReparacionMobile({
             acciones={construirAcciones({
               reparacion,
               siguienteEstado,
+              onEditarOrden,
               onEditarTipos,
               onUpdate,
               onCancelar,
@@ -2633,6 +2718,8 @@ export default function Reparaciones() {
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
   const [showEditarTipos, setShowEditarTipos] = useState(null);
+  // Corregir una orden antes de que empiece la reparación (todos los que crean órdenes)
+  const [ordenEditar, setOrdenEditar] = useState(null);
   const [showPago, setShowPago] = useState(null);
   const [showFiltros, setShowFiltros] = useState(false);
   const [filtros, setFiltros] = useState({
@@ -2650,6 +2737,7 @@ export default function Reparaciones() {
   // Cajas abiertas (para saber quién puede cancelar una orden con pagos)
   const [cajasAbiertas, setCajasAbiertas] = useState([]);
   const { user } = useAuth();
+  const puedeEditarOrden = !!user && user.rol !== "deposito";
   const [showOrden, setShowOrden] = useState(null);
   const [reparacionDetalle, setReparacionDetalle] = useState(null);
   // Orden que se envía (o reenvía) por email
@@ -3035,6 +3123,7 @@ export default function Reparaciones() {
                         clientes={clientes}
                         tiposDisponibles={tiposDisponibles}
                         onUpdate={cambiarEstado}
+                        onEditarOrden={puedeEditarOrden ? setOrdenEditar : null}
                         onEditarTipos={(r) => setShowEditarTipos(r)}
                         onPago={(r) => setShowPago(r)}
                         cajaAbierta={cajaAbierta}
@@ -3059,6 +3148,7 @@ export default function Reparaciones() {
                     clientes={clientes}
                     tiposDisponibles={tiposDisponibles}
                     onUpdate={cambiarEstado}
+                    onEditarOrden={puedeEditarOrden ? setOrdenEditar : null}
                     onEditarTipos={(r) => setShowEditarTipos(r)}
                     onPago={(r) => setShowPago(r)}
                     cajaAbierta={cajaAbierta}
@@ -3119,6 +3209,18 @@ export default function Reparaciones() {
               emailInicial={clientes.find((c) => c.id === emailDe.cliente_id)?.email}
               onEnviar={(email) => reparacionesService.enviarEmail(emailDe.id, email)}
               onClose={() => setEmailDe(null)}
+            />
+          )}
+          {ordenEditar && (
+            <NuevaReparacionModal
+              orden={ordenEditar}
+              cajaAbierta={cajaAbierta}
+              userRol={user?.rol}
+              onClose={() => setOrdenEditar(null)}
+              onSave={() => {
+                setOrdenEditar(null);
+                fetchData();
+              }}
             />
           )}
           {showEditarTipos && (

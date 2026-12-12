@@ -64,6 +64,18 @@ class RepairUpdate(BaseModel):
     garantia_dias: Optional[int] = Field(default=None, ge=0, le=3650)
     fecha_estimada_entrega: Optional[str] = None  # "AAAA-MM-DD"
 
+class RepairEdit(BaseModel):
+    """Corrección de una orden antes de que empiece la reparación (la
+    sucursal no se cambia: para eso se cancela y se carga de nuevo)."""
+    cliente_id: str
+    equipo: Equipo
+    vendedor_id: Optional[str] = None
+    fecha_estimada_entrega: Optional[str] = None
+    tipos_reparacion: List[TipoReparacionItem] = []
+    notas_internas: Optional[str] = None
+    garantia_dias: int = Field(default=90, ge=0, le=3650)
+
+
 class RepairResponse(BaseModel):
     id: str
     numero_orden: str

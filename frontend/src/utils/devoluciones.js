@@ -7,9 +7,19 @@ export const METODOS_DEVOLUCION = [
   { value: "debito", label: "Débito (a la tarjeta)" },
   { value: "credito", label: "Crédito (a la tarjeta)" },
   { value: "usd", label: "Dólares" },
+  { value: "saldo", label: "Saldo a favor (del cliente)" },
 ];
+// Lo pagado con lo entregado en un cambio se devuelve, por defecto, en efectivo
+const EQUIVALE = { cambio: "efectivo" };
 export const nombreMetodo = (m) =>
-  m === "varios" ? "Varios medios" : METODOS_DEVOLUCION.find((x) => x.value === m)?.label.split(" (")[0] || m;
+  m === "varios"
+    ? "Varios medios"
+    : m === "cambio"
+      ? "Cambio"
+      : METODOS_DEVOLUCION.find((x) => x.value === m)?.label.split(" (")[0] || m;
+
+// Medios por los que se puede devolver (saldo a favor, solo si la venta tiene cliente)
+export const mediosDevolucion = (conCliente) => METODOS_DEVOLUCION.filter((m) => conCliente || m.value !== "saldo");
 
 const redondear = (n) => Math.round((n + 1e-9) * 100) / 100;
 
@@ -29,7 +39,20 @@ export const textoPagos = (pagos) =>
         .join(" + ")
     : formatCurrency(0);
 
-export const textoDevolucion = (d) => textoPagos(pagosDeDevolucion(d));
+// Lo devuelto al cliente (en un cambio, sin la parte que pagó lo que se llevó)
+export const pagosDevueltos = (d) => pagosDeDevolucion(d).filter((p) => !p.por_cambio);
+export const textoDevolucion = (d) => textoPagos(pagosDevueltos(d));
+
+// Cómo terminó un cambio: "Pagó la diferencia: $ 4.500" / "Se le devolvieron ..." / "Quedó saldo a favor: ..."
+export function resultadoCambio(d) {
+  const c = d.cambio || {};
+  if (c.sobrante > 0.005) {
+    return c.destino === "saldo"
+      ? `Quedó como saldo a favor: ${formatCurrency(c.sobrante)}`
+      : `Se le devolvieron ${textoPagos(pagosDevueltos(d))}`;
+  }
+  return c.cobrado > 0.005 ? `Pagó la diferencia: ${formatCurrency(c.cobrado)}` : "Sin diferencia de precio";
+}
 
 // Medios con que se cobró la venta (las viejas: desde el texto de metodo_pago)
 function pagosDeVenta(venta) {
@@ -54,7 +77,7 @@ export const cotizacionDeVenta = (venta) =>
 export function disponiblePorMetodo(venta) {
   const disp = {};
   for (const p of pagosDeVenta(venta)) {
-    const f = (disp[p.metodo] ||= { monto: 0, usd: 0 });
+    const f = (disp[EQUIVALE[p.metodo] || p.metodo] ||= { monto: 0, usd: 0 });
     f.monto += p.monto || 0;
     f.usd += p.usd || 0;
   }
@@ -69,7 +92,7 @@ export function disponiblePorMetodo(venta) {
   }
   for (const d of venta.devoluciones || []) {
     for (const p of pagosDeDevolucion(d)) {
-      const f = (disp[p.metodo] ||= { monto: 0, usd: 0 });
+      const f = (disp[EQUIVALE[p.metodo] || p.metodo] ||= { monto: 0, usd: 0 });
       f.monto -= p.monto || 0;
       f.usd -= p.usd || 0;
     }
@@ -97,6 +120,25 @@ export function repartoSugerido(venta, monto) {
   return pagos;
 }
 
+// Lo que pagó el cliente por unidad (como el servidor): los recargos se
+// reparten entre todos los productos; el descuento por medio de pago, solo
+// entre los que lo llevaron (no entre los "sin descuento").
+export const precioPagado = (venta, item) => {
+  if (!item.cantidad) return 0;
+  const items = venta.items || [];
+  const suma = items.reduce((s, i) => s + (i.subtotal || 0), 0);
+  if (suma <= 0) return 0;
+  const descuento = venta.descuento || 0;
+  const recargos = venta.total - (suma - descuento);
+  const conDescuento = items.filter((i) => !i.sin_descuento).reduce((s, i) => s + (i.subtotal || 0), 0);
+  let pagado = item.subtotal + (recargos * item.subtotal) / suma;
+  if (descuento && conDescuento > 0 && !item.sin_descuento) pagado -= (descuento * item.subtotal) / conDescuento;
+  return pagado / item.cantidad;
+};
+
+// Filas para elegir lo que entrega el cliente: cantidad, si vuelve al stock e IMEI
+export const filasDevueltos = (venta) => (venta.items || []).map(() => ({ cantidad: 0, vuelveStock: true, imeis: [] }));
+
 // Unidades ya devueltas de cada producto de la venta (por posición)
 export function devueltasPorItem(venta) {
   const devueltas = (venta.items || []).map(() => 0);
@@ -111,6 +153,19 @@ export const quedaParaDevolver = (venta) => {
   const devueltas = devueltasPorItem(venta);
   return (venta.items || []).some((it, i) => it.cantidad - devueltas[i] > 0);
 };
+
+// Estado de una venta para mostrar: { texto, color }
+export function estadoVenta(venta) {
+  if (venta.estado !== "completada") return { texto: "Cancelada", color: "bg-red-100 text-red-700" };
+  const devs = venta.devoluciones || [];
+  if (!devs.length) return { texto: "Completada", color: "bg-green-100 text-green-700" };
+  const soloCambios = devs.every((d) => d.tipo === "cambio");
+  const queda = quedaParaDevolver(venta);
+  return {
+    texto: soloCambios ? (queda ? "Con cambio" : "Cambiada") : queda ? "Con devolución" : "Devuelta",
+    color: "bg-orange-100 text-orange-700",
+  };
+}
 
 // Datos de cada local para el comprobante (los mismos del ticket)
 const LOCALES = {
@@ -127,13 +182,14 @@ const escapar = (t) =>
 
 // Comprobante de devolución (ticket de 80 mm, como el de la venta)
 export function imprimirDevolucion(venta, devolucion, cliente) {
+  const esCambio = devolucion.tipo === "cambio";
   const [local, direccion] = LOCALES[venta.sucursal] || LOCALES.sucursal_1;
-  const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Devolución ${escapar(devolucion.numero)}</title>
+  const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esCambio ? "Cambio" : "Devolución"} ${escapar(devolucion.numero)}</title>
   <style>*{margin:0;padding:0;box-sizing:border-box}body{font-family:monospace;font-size:12px;width:80mm;padding:8px}
   .c{text-align:center}.b{font-weight:bold}.g{font-size:16px}.s{font-size:11px}.d{border-top:1px dashed #000;margin:6px 0}
   .r{display:flex;justify-content:space-between;margin:2px 0}@page{size:80mm auto;margin:0}</style></head><body>
   <div class="c"><p class="b g">CELLMIN</p><p class="s">${local}</p><p class="s">${direccion}</p></div><div class="d"></div>
-  <p class="b">COMPROBANTE DE DEVOLUCIÓN ${escapar(devolucion.numero)}</p>
+  <p class="b">COMPROBANTE DE ${esCambio ? "CAMBIO" : "DEVOLUCIÓN"} ${escapar(devolucion.numero)}</p>
   <p>Fecha: ${formatDateTime(devolucion.fecha)}</p>
   <p>Venta: ${escapar(venta.numero_venta)} del ${formatDateTime(venta.fecha)}</p>
   ${cliente ? `<p>Cliente: ${escapar(cliente.nombre)} ${escapar(cliente.apellido)}</p>` : ""}
@@ -147,7 +203,19 @@ export function imprimirDevolucion(venta, devolucion, cliente) {
     )
     .join("")}
   <div class="d"></div>
-  <div class="r b g"><span>DEVUELTO:</span><span>${formatCurrency(devolucion.monto)}</span></div>
+  ${
+    esCambio
+      ? `<p class="b">SE LLEVA</p>
+    ${(devolucion.cambio?.items || [])
+      .map(
+        (i) => `<p class="b">${escapar(i.nombre_producto)}${i.variante_nombre ? ` (${escapar(i.variante_nombre)})` : ""}</p>
+      ${(i.imeis || []).map((x) => `<p>IMEI: ${escapar(x)}</p>`).join("")}
+      <div class="r"><span>${i.cantidad} unidad(es)</span><span>${formatCurrency(i.subtotal || 0)}</span></div>`,
+      )
+      .join("")}
+    ${devolucion.cambio?.numero_venta ? `<p>Venta ${escapar(devolucion.cambio.numero_venta)}</p>` : ""}
+    <div class="d"></div><p class="b">${escapar(resultadoCambio(devolucion))}</p>`
+      : `<div class="r b g"><span>DEVUELTO:</span><span>${formatCurrency(devolucion.monto)}</span></div>
   ${pagosDeDevolucion(devolucion)
     .map(
       (p) =>
@@ -155,7 +223,8 @@ export function imprimirDevolucion(venta, devolucion, cliente) {
           p.metodo === "usd" ? formatUSD(p.usd || 0) : formatCurrency(p.monto)
         }</span></div>`,
     )
-    .join("")}
+    .join("")}`
+  }
   ${devolucion.motivo ? `<p>Motivo: ${escapar(devolucion.motivo)}</p>` : ""}
   <div class="d"></div><div class="c s"><p>Comprobante no válido como factura</p></div></body></html>`;
   const ventana = window.open("", "_blank", "width=400,height=700");

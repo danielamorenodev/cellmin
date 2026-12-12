@@ -34,6 +34,7 @@ BORRAR = {
     "stock_movimientos": "Movimientos de stock",
     "proveedor_movimientos": "Cuentas de proveedores (deudas y pagos)",
     "clientes": "Clientes",
+    "saldos_clientes": "Saldos a favor de los clientes (historial)",
     "proveedores": "Proveedores",
     "productos": "Productos (con su stock)",
     "tipos_reparacion": "Tipos de reparación",

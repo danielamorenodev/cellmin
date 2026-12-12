@@ -15,7 +15,7 @@ $10 más cercanos). Por eso al cobrar se acepta una diferencia de hasta medio
 redondeo con lo que se esperaba."""
 import math
 
-from app.utils.pagos import USD, redondear
+from app.utils.pagos import USD, CAMBIO, redondear
 
 DOC_ID = "ajustes_medios_pago"
 MEDIOS_AJUSTE = ("efectivo", "transferencia", "debito", USD)
@@ -106,6 +106,10 @@ def cobrado_por_medio(v: dict) -> dict:
         return {("mixto" if "+" in metodo else metodo): v.get("total", 0)}
     res = {}
     for p in pagos:
+        # Lo entregado en un cambio ya se contó en la venta original (y su
+        # devolución por cambio no resta por medio): no suma acá
+        if p["metodo"] == CAMBIO:
+            continue
         res[p["metodo"]] = res.get(p["metodo"], 0) + (p.get("monto", 0) or 0)
     vuelto = v.get("vuelto", 0) or 0
     if vuelto:

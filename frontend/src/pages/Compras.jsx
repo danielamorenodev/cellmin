@@ -37,7 +37,7 @@ import { formatCurrency, formatDateTime, nombreSucursal, textoSaldo, mensajeErro
 import MenuAcciones from "../components/ui/MenuAcciones";
 import { useSucursales } from "../hooks/useSucursales";
 import DetalleCompra from "../components/ui/DetalleCompra";
-import BuscadorProducto from "../components/ui/BuscadorProducto";
+import SelectorProducto from "../components/ui/SelectorProducto";
 import { ProductoModal } from "./Productos";
 import { categoriasService } from "../services/categorias.service";
 import CuentaProveedor from "../components/CuentaProveedor";
@@ -218,14 +218,15 @@ function NuevaCompraModal({ onClose, onSave }) {
     });
   }, []);
 
-  const lineasDe = (producto) =>
+  // "variante": la elegida en el buscador (o escaneada); si no, se elige en la línea
+  const lineasDe = (producto, variante = null) =>
     producto.tiene_variantes
       ? [{
           producto_id: producto.id,
-          variante_nombre: "",
+          variante_nombre: variante?.nombre || "",
           nombre_producto: producto.nombre,
           cantidad: 1,
-          precio_unitario: 0,
+          precio_unitario: variante?.precio_costo || 0,
         }]
       : [{
           producto_id: producto.id,
@@ -235,8 +236,8 @@ function NuevaCompraModal({ onClose, onSave }) {
           precio_unitario: producto.precio_costo || 0,
         }];
 
-  const agregarProducto = (producto) =>
-    setForm((f) => ({ ...f, items: [...f.items, ...lineasDe(producto)] }));
+  const agregarProducto = (producto, variante) =>
+    setForm((f) => ({ ...f, items: [...f.items, ...lineasDe(producto, variante)] }));
 
   // Producto recién creado: se suma a la lista y entra al ingreso (una
   // línea por variante, con su costo)
@@ -417,12 +418,12 @@ function NuevaCompraModal({ onClose, onSave }) {
 
             <section className="space-y-2">
               <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-500">Productos</h3>
-              <div className="flex flex-col sm:flex-row gap-2">
-                <div className="flex-1">
-                  <BuscadorProducto
+              <div className="flex flex-col sm:flex-row sm:items-start gap-2">
+                <div className="flex-1 min-w-0">
+                  <SelectorProducto
                     productos={productos}
                     onElegir={agregarProducto}
-                    placeholder="Producto existente: buscar por nombre o código..."
+                    placeholder="Producto existente: buscar por nombre o escanear el código..."
                   />
                 </div>
                 <button

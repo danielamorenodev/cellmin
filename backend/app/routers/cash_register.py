@@ -9,7 +9,7 @@ from app.utils.logger import registrar_auditoria
 from app.utils.cajas import caja_propia, exigir_caja_propia, exigir_dueno_o_admin, puede_sucursal, dia_local, nombre_sucursal, caja_para_vender
 from app.utils.stock import validar_sucursal
 from app.utils.efectivo import exigir_efectivo
-from app.utils.pagos import USD, cotizacion_para_cobro, pagos_de_venta, redondear
+from app.utils.pagos import USD, SIN_DINERO, cotizacion_para_cobro, pagos_de_venta, redondear
 
 router = APIRouter()
 
@@ -24,6 +24,8 @@ def calcular_esperado(caja: dict, ventas: list) -> dict:
     for v in ventas:
         excedente += v.get("vuelto", 0) or 0
         for p in pagos_de_venta(v):
+            if p["metodo"] in SIN_DINERO:  # saldo a favor / cambio: no es dinero de la caja
+                continue
             ventas_por_metodo[p["metodo"]] = ventas_por_metodo.get(p["metodo"], 0) + p["monto"]
             usd_cobrados += p.get("usd", 0) or 0
 

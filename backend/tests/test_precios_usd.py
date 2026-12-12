@@ -95,7 +95,7 @@ def test_en_dolares_solo_con_pesos_los_convierte(client, admin):
 def test_venta_usa_el_precio_actualizado(client, admin, db):
     _dolar(client, admin, 1000)
     cat = _categoria(client, admin)
-    p = _producto(client, admin, cat, precio_en_usd=True, precio_venta_usd=100, precio_costo_usd=50)
+    _producto(client, admin, cat, precio_en_usd=True, precio_venta_usd=100, precio_costo_usd=50)
     _dolar(client, admin, 1500)
     # La venta toma el precio guardado, que ya quedó actualizado al cambiar el dólar
     prod = client.portal.call(db.productos.find_one, {"nombre": "Producto"})

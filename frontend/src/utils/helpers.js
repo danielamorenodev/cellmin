@@ -71,6 +71,11 @@ export const METODOS_PAGO = [
   { value: "usd", label: "Dólares (US$)" },
 ];
 
+// Pagos que no son dinero: saldo a favor del cliente y lo entregado en un cambio
+const OTROS_MEDIOS = { saldo: "Saldo a favor", "saldo a favor": "Saldo a favor", cambio: "A cuenta por cambio" };
+export const nombreMedio = (valor) =>
+  METODOS_PAGO.find((m) => m.value === valor)?.label || OTROS_MEDIOS[valor] || valor;
+
 // ---- Fecha estimada de entrega de reparaciones ("AAAA-MM-DD") ----
 const dosDigitos = (n) => String(n).padStart(2, "0");
 export const fechaLocalISO = (d = new Date()) =>
@@ -193,8 +198,7 @@ export const parsearMetodoPago = (texto) => {
     const [metodo, ...resto] = parte.split(": ");
     // "credito (Visa 3 cuotas)": medio y, entre paréntesis, la tarjeta
     const [, clave, detalle] = metodo.trim().match(/^([^(]+?)\s*(?:\((.*)\))?$/) || [null, metodo.trim()];
-    const info = METODOS_PAGO.find((m) => m.value === clave);
-    const nombre = info ? info.label : clave;
+    const nombre = nombreMedio(clave);
     return {
       metodo: detalle ? `${nombre} (${detalle})` : nombre,
       monto: resto.length ? resto.join(": ") : null,
@@ -207,14 +211,13 @@ export const parsearMetodoPago = (texto) => {
 // Cómo se pagó una venta, para mostrar en pantalla y en el ticket.
 // Las ventas con dólares guardan los US$ recibidos y el vuelto en pesos.
 export const describirPago = (venta) => {
-  const etiqueta = (valor) =>
-    METODOS_PAGO.find((m) => m.value === valor)?.label || valor;
-  const hayUSD = (venta.pagos || []).some((p) => p.metodo === "usd");
-  if (!hayUSD) {
+  const etiqueta = nombreMedio;
+  const detallar = (venta.pagos || []).some((p) => ["usd", "saldo", "cambio"].includes(p.metodo));
+  if (!detallar) {
     return { texto: venta.metodo_pago, partes: null, vuelto: 0 };
   }
   const partes = venta.pagos.map((p) => ({
-    metodo: etiqueta(p.metodo),
+    metodo: textoTarjeta(p) ? `${etiqueta(p.metodo)} (${textoTarjeta(p)})` : etiqueta(p.metodo),
     monto:
       p.metodo === "usd"
         ? `${formatUSD(p.usd)} (= ${formatCurrency(p.monto)})`

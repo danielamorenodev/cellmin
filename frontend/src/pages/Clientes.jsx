@@ -8,6 +8,8 @@ import {
   Phone,
   Mail,
   ToggleLeft,
+  Wallet,
+  X,
 } from "lucide-react";
 import { clientesService } from "../services/clientes.service";
 import toast from "react-hot-toast";
@@ -18,7 +20,68 @@ import MenuAcciones from "../components/ui/MenuAcciones";
 import Paginacion from "../components/ui/Paginacion";
 import ThOrdenable from "../components/ui/ThOrdenable";
 import { useTabla } from "../hooks/useTabla";
-import { mensajeError } from "../utils/helpers";
+import { formatCurrency, formatDateTime, mensajeError } from "../utils/helpers";
+
+// Saldo a favor del cliente y de dónde salió (cambios, devoluciones) y dónde se usó
+function SaldoClienteModal({ cliente, onClose }) {
+  const [datos, setDatos] = useState(null);
+  useEffect(() => {
+    clientesService
+      .getSaldo(cliente.id)
+      .then(setDatos)
+      .catch((e) => toast.error(mensajeError(e, "No se pudo cargar el saldo")));
+  }, [cliente.id]);
+  return (
+    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+      <div className="bg-white rounded-2xl w-full max-w-2xl max-h-[90vh] flex flex-col shadow-xl" role="dialog" aria-labelledby="titulo-saldo">
+        <div className="flex items-center justify-between p-6 border-b border-gray-100">
+          <div>
+            <h2 id="titulo-saldo" className="text-lg font-semibold text-gray-800">
+              Saldo a favor · {cliente.nombre} {cliente.apellido || ""}
+            </h2>
+            <p className="text-sm text-gray-500">
+              Disponible: <span className="font-semibold text-green-700">{formatCurrency(datos?.saldo ?? cliente.saldo_a_favor ?? 0)}</span>
+            </p>
+          </div>
+          <button type="button" data-cerrar onClick={onClose} aria-label="Cerrar" className="p-2 hover:bg-gray-100 rounded-lg">
+            <X size={18} className="text-gray-500" />
+          </button>
+        </div>
+        <div className="flex-1 overflow-y-auto p-6">
+          {!datos ? (
+            <p className="text-sm text-gray-500 text-center py-6">Cargando...</p>
+          ) : datos.movimientos.length === 0 ? (
+            <p className="text-sm text-gray-500 text-center py-6">Todavía no tuvo saldo a favor.</p>
+          ) : (
+            <table className="w-full text-sm">
+              <thead className="bg-gray-50 text-xs text-gray-500 uppercase">
+                <tr>
+                  <th className="col-centro px-3 py-2">Fecha</th>
+                  <th className="px-3 py-2 text-left">Concepto</th>
+                  <th className="col-num px-3 py-2">Movimiento</th>
+                  <th className="col-num px-3 py-2">Saldo</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-100">
+                {datos.movimientos.map((m, i) => (
+                  <tr key={i}>
+                    <td className="col-centro px-3 py-2 text-gray-600 whitespace-nowrap">{formatDateTime(m.fecha)}</td>
+                    <td className="px-3 py-2 text-gray-700">{m.concepto}</td>
+                    <td className={`col-num px-3 py-2 font-medium ${m.monto < 0 ? "text-gray-700" : "text-green-700"}`}>
+                      {m.monto < 0 ? "- " : "+ "}
+                      {formatCurrency(Math.abs(m.monto))}
+                    </td>
+                    <td className="col-num px-3 py-2 text-gray-700">{formatCurrency(m.saldo ?? 0)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
 
 function ClienteModal({ cliente, onClose, onSave }) {
   const [form, setForm] = useState({
@@ -169,6 +232,7 @@ export default function Clientes() {
     estado: "",
   });
   const [showModal, setShowModal] = useState(false);
+  const [saldoDe, setSaldoDe] = useState(null);
   const [selectedCliente, setSelectedCliente] = useState(null);
 
   const fetchClientes = async () => {
@@ -223,6 +287,11 @@ export default function Clientes() {
   };
 
   const construirAcciones = (cliente) => [
+    {
+      label: "Ver saldo a favor",
+      icono: <Wallet size={15} />,
+      onClick: () => setSaldoDe(cliente),
+    },
     {
       label: "Editar",
       icono: <Edit size={15} />,
@@ -324,6 +393,7 @@ export default function Clientes() {
                   <ThOrdenable campo="dni" tabla={tabla} className="px-6 py-3">DNI</ThOrdenable>
                   <ThOrdenable campo="telefono" tabla={tabla} className="px-6 py-3">Teléfono</ThOrdenable>
                   <ThOrdenable campo="email" tabla={tabla} className="px-6 py-3">Email</ThOrdenable>
+                  <ThOrdenable campo="saldo_a_favor" tabla={tabla} className="col-num px-6 py-3">Saldo a favor</ThOrdenable>
                   <th className="px-6 py-3 text-xs font-medium text-gray-500 uppercase">
                     Acciones
                   </th>
@@ -360,6 +430,9 @@ export default function Clientes() {
                     </td>
                     <td className="px-6 py-4 text-sm text-gray-600">
                       {cliente.email || "-"}
+                    </td>
+                    <td className={`col-num px-6 py-4 text-sm ${cliente.saldo_a_favor > 0 ? "font-medium text-green-700" : "text-gray-500"}`}>
+                      {cliente.saldo_a_favor > 0 ? formatCurrency(cliente.saldo_a_favor) : "-"}
                     </td>
                     <td className="col-acc px-6 py-4 ">
                       <MenuAcciones acciones={construirAcciones(cliente)} />
@@ -414,6 +487,12 @@ export default function Clientes() {
                       {cliente.email}
                     </div>
                   )}
+                  {cliente.saldo_a_favor > 0 && (
+                    <div className="flex items-center gap-2 text-sm font-medium text-green-700">
+                      <Wallet size={14} />
+                      Saldo a favor: {formatCurrency(cliente.saldo_a_favor)}
+                    </div>
+                  )}
                 </div>
               </div>
             ))}
@@ -427,6 +506,8 @@ export default function Clientes() {
           />
         </>
       )}
+
+      {saldoDe && <SaldoClienteModal cliente={saldoDe} onClose={() => setSaldoDe(null)} />}
 
       {/* Modal */}
       {showModal && (
