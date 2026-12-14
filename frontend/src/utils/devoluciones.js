@@ -154,6 +154,20 @@ export const quedaParaDevolver = (venta) => {
   return (venta.items || []).some((it, i) => it.cantidad - devueltas[i] > 0);
 };
 
+// Venta de un cambio: por qué el total no coincide con el precio de lista.
+// Lo entregado a cuenta vale lo que el cliente pagó por eso, con el recargo o
+// el descuento que tuvo en la compra original. null si no hay diferencia.
+export function desgloseCambio(venta, { conNumero = true } = {}) {
+  const aCuenta = (venta.pagos || []).find((p) => p.metodo === "cambio");
+  if (!venta.cambio_de || !aCuenta) return null;
+  const ajuste = Math.round((aCuenta.monto - aCuenta.base) * 100) / 100;
+  if (Math.abs(ajuste) < 0.005) return null;
+  const origen = `pagado en la compra original${conNumero ? ` (${venta.cambio_de.numero_venta})` : ""}`;
+  return `Precio de lista ${formatCurrency(venta.subtotal)} · ${
+    ajuste > 0 ? `+ ${formatCurrency(ajuste)} de recargo` : `− ${formatCurrency(-ajuste)} de descuento`
+  } ${origen}`;
+}
+
 // Estado de una venta para mostrar: { texto, color }
 export function estadoVenta(venta) {
   if (venta.estado !== "completada") return { texto: "Cancelada", color: "bg-red-100 text-red-700" };

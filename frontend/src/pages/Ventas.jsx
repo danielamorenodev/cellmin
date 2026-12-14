@@ -71,7 +71,7 @@ import TicketVenta from "../components/ui/TicketVenta";
 import DetalleVenta from "../components/ui/DetalleVenta";
 import DevolucionModal, { DevolucionRegistrada, ListaDevoluciones } from "../components/ui/DevolucionVenta";
 import CambioModal from "../components/ui/CambioVenta";
-import { estadoVenta, imprimirDevolucion, quedaParaDevolver } from "../utils/devoluciones";
+import { desgloseCambio, estadoVenta, imprimirDevolucion, quedaParaDevolver } from "../utils/devoluciones";
 import { useEmailConfigurado, preferenciaEmail, avisarEnvio } from "../hooks/useEmail";
 import { CampoEnviarEmail, EnviarEmailModal } from "../components/ui/EnvioEmail";
 import EnviarWhatsApp from "../components/ui/EnviarWhatsApp";
@@ -1448,6 +1448,9 @@ function FilaVenta({
                           .join(" + ")})`
                       : pago.partes[0]?.metodo || "-"}
                   </span>
+                  {desgloseCambio(venta) && (
+                    <span className="block text-xs text-gray-500 mt-0.5">{desgloseCambio(venta)}</span>
+                  )}
                 </span>
                 {venta.descuento > 0 && (
                   <span className="text-gray-500">
