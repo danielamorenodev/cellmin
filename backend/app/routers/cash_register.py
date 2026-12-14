@@ -9,7 +9,7 @@ from app.utils.logger import registrar_auditoria
 from app.utils.cajas import caja_propia, exigir_caja_propia, exigir_dueno_o_admin, puede_sucursal, dia_local, nombre_sucursal, caja_para_vender
 from app.utils.stock import validar_sucursal
 from app.utils.efectivo import exigir_efectivo
-from app.utils.pagos import USD, SIN_DINERO, cotizacion_para_cobro, pagos_de_venta, redondear
+from app.utils.pagos import USD, SALDO, CAMBIO, SIN_DINERO, cotizacion_para_cobro, formato_monto, pagos_de_venta, redondear, sin_dinero
 
 router = APIRouter()
 
@@ -56,6 +56,13 @@ def calcular_esperado(caja: dict, ventas: list) -> dict:
     }
 
 
+def texto_sin_dinero(v) -> str:
+    """'$ 9.900,00 a cuenta por cambio' / '$ 5.000,00 con saldo a favor'."""
+    nombres = {SALDO: "con saldo a favor", CAMBIO: "a cuenta por cambio"}
+    return " y ".join(f"{formato_monto(p['monto'])} {nombres[p['metodo']]}"
+                      for p in v.get("pagos") or [] if p.get("metodo") in nombres)
+
+
 async def detalle_caja(db, caja, usuario=None):
     """Detalle completo de una caja (movimientos, esperados por medio de pago)."""
     sucursal = caja["sucursal"]
@@ -66,20 +73,23 @@ async def detalle_caja(db, caja, usuario=None):
         "fecha": {"$gte": caja["fecha_apertura"]},
         "sucursal": sucursal
     }).to_list(None)
-    total_ventas_hoy = sum(v["total"] for v in ventas)
+    # Lo cobrado en dinero (sin lo pagado con saldo a favor o con un cambio)
+    total_ventas_hoy = redondear(sum(v["total"] - sin_dinero(v) for v in ventas))
 
     # Armar listado completo de movimientos
     movimientos_completos = []
 
     # Agregar ventas
     for v in ventas:
+        aparte = sin_dinero(v)
         movimientos_completos.append({
             "tipo": "ingreso",
             "concepto": "venta",
             "descripcion": f"Venta {v.get('numero_venta', '')}"
-            + (" (cancelada)" if v.get("estado") == "cancelada" else ""),
+            + (" (cancelada)" if v.get("estado") == "cancelada" else "")
+            + (f" (total {formato_monto(v['total'])}: {texto_sin_dinero(v)}, no entra a la caja)" if aparte else ""),
             "metodo_pago": v.get("metodo_pago", ""),
-            "monto": v["total"],
+            "monto": redondear(v["total"] - aparte),
             "monto_usd": sum((pg.get("usd") or 0) for pg in pagos_de_venta(v)) or None,
             "fecha": v["fecha"]
         })
@@ -319,7 +329,7 @@ async def close_cash(data: CashClose, current_user: dict = Depends(get_current_u
         "sucursal": sucursal
     }).to_list(None)
 
-    total_ventas = sum(v["total"] for v in ventas)
+    total_ventas = redondear(sum(v["total"] - sin_dinero(v) for v in ventas))
 
     calculo = calcular_esperado(caja, ventas)
     ventas_por_metodo = calculo["ventas_por_metodo"]

@@ -30,8 +30,12 @@ import {
   formatCurrency,
   formatDateTime,
   formatUSD,
+  mensajeError,
+  nombreMedio,
   nombreSucursal,
-  parsearMoneda, mensajeError } from "../utils/helpers";
+  parsearMetodoPago,
+  parsearMoneda,
+} from "../utils/helpers";
 
 // Separa los movimientos de la caja por origen, para no mezclar las
 // cancelaciones de ventas con los movimientos hechos a mano
@@ -65,8 +69,7 @@ const etiquetaConcepto = (m) =>
             : m.tipo === "ingreso"
               ? "Ingreso"
               : "Egreso";
-const etiquetaMetodo = (m) =>
-  m === "usd" ? "Dólares" : m ? m.charAt(0).toUpperCase() + m.slice(1) : "-";
+const etiquetaMetodo = (m) => (m ? nombreMedio(m) : "-");
 
 const totalesMovimientos = (movs = []) => {
   const t = {};
@@ -1451,7 +1454,9 @@ export default function Caja() {
                               </td>
                               <td className="px-6 py-3 text-sm text-gray-600">
                                 {m.metodo_pago && m.metodo_pago.includes(":")
-                                  ? m.metodo_pago
+                                  ? parsearMetodoPago(m.metodo_pago)
+                                      .partes.map((p) => (p.monto ? `${p.metodo} ${p.monto}` : p.metodo))
+                                      .join(" + ")
                                   : etiquetaMetodo(m.metodo_pago)}
                               </td>
                               <td

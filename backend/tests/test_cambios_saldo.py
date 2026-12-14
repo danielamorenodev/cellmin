@@ -220,3 +220,50 @@ def test_cambio_permisos_y_validaciones(client, admin, cajero, vendedor):
     again = _cambio(client, cajero, v["id"], [(0, 1)], [(a, 1)], 10000, clave_idempotencia="k1")
     assert again.json()["numero"] == r.json()["numero"]
     assert _stock(client, a["id"]) == 4
+
+
+def test_cambio_paga_la_diferencia_en_dolares_o_con_tarjeta(client, admin, cajero):
+    from tests.test_precios_usd import _dolar
+    _dolar(client, admin, 1000)
+    _ajustes(client, admin, efectivo=0, transferencia=0, debito=0, usd=-10, redondeo=10)
+    a = _producto(client, admin, stock1=5, precio=10000, nombre="Funda")
+    b = _producto(client, admin, stock1=5, precio=30000, nombre="Auricular")
+    _abrir_caja(client, cajero)
+    v = _venta(client, cajero, [(a, 2)], 20000, [{"metodo": "efectivo", "monto": 0}])
+    antes = _esperado(client, cajero)
+    # Diferencia 20.000 de lista en dólares −10 % = 18.000 = US$ 18; entrega US$ 20: vuelto $ 2.000
+    r = _cambio(client, cajero, v["id"], [(0, 1)], [(b, 1)], 28000, pagos=[{"metodo": "usd", "monto": 20}])
+    assert r.status_code == 200, r.text
+    assert r.json()["venta_nueva"]["vuelto"] == 2000
+    despues = _esperado(client, cajero)
+    # Los US$ 20 entran a su valor en pesos y el vuelto sale del efectivo
+    assert despues["usd"] - antes.get("usd", 0) == 20000 and despues["efectivo"] - antes["efectivo"] == -2000
+    # Con crédito en 3 cuotas +10 %: 20.000 de lista → 22.000
+    t = client.post("/api/tarjetas/", headers=admin["headers"], json={
+        "nombre": "Visa prueba", "planes": [{"cuotas": 1, "recargo": 0}, {"cuotas": 3, "recargo": 10}]}).json()
+    r = _cambio(client, cajero, v["id"], [(0, 1)], [(b, 1)], 32000,
+                pagos=[{"metodo": "credito", "monto": 0, "tarjeta_id": t["id"], "cuotas": 3}])
+    assert r.status_code == 200, r.text
+    nueva = _venta_db(client, admin, r.json()["venta_nueva"]["id"])
+    assert [(p["metodo"], p["monto"]) for p in nueva["pagos"]] == [("cambio", 10000), ("credito", 22000)]
+
+
+def test_saldo_que_cubre_todo_y_la_caja_muestra_solo_el_dinero(client, admin, cajero):
+    a = _producto(client, admin, stock1=5, precio=20000, nombre="Parlante")
+    b = _producto(client, admin, stock1=5, precio=5000, nombre="Cable")
+    _abrir_caja(client, cajero)
+    cli = _cliente(client, admin)
+    v = _venta(client, cajero, [(a, 1)], 20000, [{"metodo": "efectivo", "monto": 0}], cliente_id=cli)
+    assert _cambio(client, cajero, v["id"], [(0, 1)], [(b, 1)], 5000, diferencia="saldo").status_code == 200
+    # El frontend manda pagos vacíos cuando el saldo cubre todo
+    r = client.post("/api/sales/", headers=cajero["headers"], json={
+        "items": [{"producto_id": b["id"], "nombre_producto": "Cable", "cantidad": 1, "precio_unitario": 5000, "subtotal": 5000}],
+        "pagos": [], "cliente_id": cli, "total": 5000, "usar_saldo": 5000})
+    assert r.status_code == 200, r.text
+    venta = _venta_db(client, admin, r.json()["id"])
+    assert venta["metodo_pago"] == "saldo"
+    caja = client.get("/api/cash/actual", headers=cajero["headers"]).json()
+    # Entraron 20.000 en dinero; la venta del cambio y la pagada con saldo no suman en la caja
+    assert caja["total_ventas_hoy"] == 20000
+    montos = {m["descripcion"].split(" (")[0]: m["monto"] for m in caja["movimientos_completos"] if m["concepto"] == "venta"}
+    assert montos[f"Venta {venta['numero_venta']}"] == 0

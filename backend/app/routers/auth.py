@@ -49,7 +49,7 @@ async def login(request: Request, form_data: OAuth2PasswordRequestForm = Depends
     rol=user["rol"],
     accion="login",
     modulo="autenticacion",
-    descripcion=f"Inicio de sesión exitoso"
+    descripcion="Inicio de sesión exitoso"
     )
     
     return {

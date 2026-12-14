@@ -28,6 +28,12 @@ def redondear(valor: float) -> float:
     return round(valor + 1e-9, 2)
 
 
+def formato_monto(monto: float) -> str:
+    # 10000.5 -> "$ 10.000,50" (mismo formato que usa el frontend)
+    texto = f"{monto:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+    return f"$ {texto}"
+
+
 def formato_usd(monto: float) -> str:
     # 10.5 -> "US$ 10,50" (mismo formato que el frontend)
     texto = f"{monto:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
@@ -59,6 +65,12 @@ def movimiento_vuelto(monto: float, referencia: str, referencia_id: str, usuario
         "usuario_id": usuario_id,
         "fecha": datetime.utcnow(),
     }
+
+
+def sin_dinero(venta: dict) -> float:
+    """Parte del total de una venta pagada con saldo a favor o con lo
+    entregado en un cambio: no entró dinero a la caja por eso."""
+    return redondear(sum(p.get("monto", 0) for p in venta.get("pagos") or [] if p.get("metodo") in SIN_DINERO))
 
 
 def pagos_de_venta(venta: dict) -> list:

@@ -23,6 +23,7 @@ from app.utils.saldos import saldo_de, acreditar, debitar, COLECCION as COLECCIO
 from app.utils.pagos import (
     SALDO,
     CAMBIO,
+    formato_monto,
     validar_medios_unicos,
     METODOS_VALIDOS,
     USD,
@@ -128,8 +129,9 @@ async def calcular_cobro(db, sale, items_finales, previos=None):
         total = redondear(sum(p["monto"] for p in pagos_previos))
         descuento = redondear(sum(-p["ajuste"] for p in pagos_previos if p["ajuste"] < 0))
         interes = redondear(sum(p["ajuste"] for p in pagos_previos if p["ajuste"] > 0))
-        return (subtotal, descuento, interes, total, " + ".join(_texto_pago(p) for p in pagos_previos),
-                pagos_previos, 0.0, None)
+        metodo_pago = (pagos_previos[0]["metodo"] if len(pagos_previos) == 1
+                       else " + ".join(_texto_pago(p) for p in pagos_previos))
+        return subtotal, descuento, interes, total, metodo_pago, pagos_previos, 0.0, None
     cfg = await config_cobro(db)
     redondeo, ajustes = cfg["redondeo"], cfg["ajustes"]
     fraccion = fraccion_con_descuento(items_finales)
@@ -326,12 +328,6 @@ async def preparar_items(db, items, sucursal) -> list:
                 detail=f"Stock insuficiente para '{nombre_por_clave[clave]}'. Disponible: {stock_por_clave[clave]}, solicitado: {cantidad}",
             )
     return items_finales
-
-
-def formato_monto(monto: float) -> str:
-    # 10000.5 -> "$ 10.000,50" (mismo formato que usa el frontend)
-    texto = f"{monto:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
-    return f"$ {texto}"
 
 
 @router.post("/")

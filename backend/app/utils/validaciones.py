@@ -14,7 +14,7 @@ _SEPARADORES = r"[\s.\-]"
 def dni(valor):
     if valor is None:
         return None
-    if not re.fullmatch(rf"[\d\s.\-]+", valor):
+    if not re.fullmatch(r"[\d\s.\-]+", valor):
         raise ValueError("El DNI solo puede tener números")
     numeros = re.sub(_SEPARADORES, "", valor)
     if not 7 <= len(numeros) <= 8:
@@ -45,7 +45,7 @@ def cuit_valido(numeros: str) -> bool:
 def cuit(valor):
     if valor is None:
         return None
-    if not re.fullmatch(rf"[\d\s.\-]+", valor):
+    if not re.fullmatch(r"[\d\s.\-]+", valor):
         raise ValueError("El CUIT solo puede tener números y guiones")
     numeros = re.sub(_SEPARADORES, "", valor)
     if len(numeros) != 11:

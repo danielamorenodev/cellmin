@@ -90,7 +90,7 @@ sudo certbot --nginx -d demo.cellmin.jybora.com
 bash /opt/cellmin/deploy/demo/reiniciar_demo.sh UNA_CLAVE_PARA_LOS_USUARIOS
 ```
 
-Al final tiene que decir `Datos de prueba cargados en cellmin_demo` y `active`. Entrá a https://demo.cellmin.jybora.com con `admin@cellmin-demo.com` y la clave que elegiste.
+Al final tiene que decir `Datos de prueba cargados en cellmin_demo` y `active`. Entrá a https://demo.cellmin.jybora.com con el usuario `admin` y la clave que elegiste.
 
 Desde ahí, `actualizar.sh` actualiza también la demo cada vez que se sube un cambio.
 

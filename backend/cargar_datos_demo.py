@@ -109,12 +109,12 @@ class Demo:
     async def __aexit__(self, *a):
         await self.http.aclose()
 
-    async def login(self, email):
-        if email not in self.tokens:
-            r = await self.http.post("/api/auth/login", data={"username": email, "password": self.clave})
+    async def login(self, usuario):
+        if usuario not in self.tokens:
+            r = await self.http.post("/api/auth/login", data={"username": usuario, "password": self.clave})
             r.raise_for_status()
-            self.tokens[email] = r.json()["access_token"]
-        return {"Authorization": f"Bearer {self.tokens[email]}"}
+            self.tokens[usuario] = r.json()["access_token"]
+        return {"Authorization": f"Bearer {self.tokens[usuario]}"}
 
     async def api(self, metodo, ruta, quien, json=None, params=None):
         r = await self.http.request(metodo, ruta, json=json, params=params, headers=await self.login(quien))
@@ -129,9 +129,9 @@ class Demo:
                 await self.db[col].delete_many({})
 
     async def crear_usuarios(self):
-        for rol, email, nombre, sucursales in USUARIOS:
+        for rol, usuario, nombre, sucursales in USUARIOS:
             await self.db.usuarios.insert_one({
-                "nombre": nombre, "usuario": email, "password": hash_password(self.clave), "rol": rol,
+                "nombre": nombre, "usuario": usuario, "password": hash_password(self.clave), "rol": rol,
                 "sucursales": sucursales, "activo": True, "fecha_creacion": datetime.utcnow(),
             })
 
@@ -386,8 +386,8 @@ async def principal():
         n = {c: await demo.db[c].count_documents({}) for c in ("productos", "ventas", "compras", "cajas", "reparaciones", "clientes")}
     print(f"Datos de prueba cargados en {settings.database_name}: {n}")
     print("Usuarios (todos con la clave indicada):")
-    for rol, email, nombre, suc in USUARIOS:
-        print(f"  {rol:<13} {email:<28} {nombre}")
+    for rol, usuario, nombre, suc in USUARIOS:
+        print(f"  {rol:<13} {usuario:<28} {nombre}")
 
 
 if __name__ == "__main__":

@@ -120,8 +120,8 @@ export const GUIAS = [
         "pasos": [
           "En **Inventario → Ingresos de mercadería**, presioná **Nuevo ingreso** (también está el botón **Ingreso de mercadería** en Productos y stock).",
           "Elegí el proveedor, la sucursal que recibe y el número del remito o la factura del proveedor. Si el proveedor no existe, crealo ahí mismo con **+ Nuevo proveedor** (el CUIT lleva 11 números, por ejemplo 20-12345678-6, y el sistema controla que sea válido).",
-          "Buscá cada producto por nombre o código. Si es un producto que todavía no existe, presioná **Producto nuevo**, cargalo y vuelve solo al ingreso (su stock entra con este ingreso).",
-          "Si el producto tiene variantes, elegí la variante en la línea. Para cargar **más de una variante del mismo producto** (por ejemplo, la funda en negro y en azul), presioná **+ Otra variante** debajo: se agrega otra línea del mismo producto para elegir la otra variante.",
+          "Buscá cada producto por nombre o **escaneá su código de barras** (la lista muestra 4 por página, con el stock de cada sucursal) y tocalo para agregarlo. Si es un producto que todavía no existe, presioná **Producto nuevo**, cargalo y vuelve solo al ingreso (su stock entra con este ingreso).",
+          "Si el producto tiene variantes, tocalo y elegí la variante en la lista (si escaneás el código de una variante, se agrega con esa variante); también se puede cambiar en la línea. Para cargar **más de una variante del mismo producto** (por ejemplo, la funda en negro y en azul), presioná **+ Otra variante** debajo: se agrega otra línea del mismo producto para elegir la otra variante.",
           "Completá cantidad y costo de cada línea y presioná **Registrar ingreso**. El sistema pregunta si estás seguro y muestra las unidades, el total y, si corresponde, lo que queda debiendo. El aviso confirma cuántas unidades se sumaron y en qué sucursal."
         ]
       },
@@ -182,7 +182,7 @@ export const GUIAS = [
         "pasos": [
           "En **Inventario → Remitos**, presioná **Nuevo remito**.",
           "Elegí qué sucursal envía: la otra queda como la que recibe.",
-          "Buscá los productos y cargá cuánto se envía (con **+ Otra variante** mandás varias variantes del mismo producto). Al lado ves el stock de la sucursal que envía; si no alcanza, se marca en rojo y no deja registrar.",
+          "Buscá los productos por nombre o **escaneá el código de barras** (4 por página, con el stock de la sucursal que envía; en los productos con variantes, tocalo y elegí la variante) y cargá cuánto se envía (con **+ Otra variante** mandás varias variantes del mismo producto). Al lado ves el stock de la sucursal que envía; si no alcanza, se marca en rojo y no deja registrar.",
           "Presioná **Registrar remito**. La mercadería se descuenta de una sucursal y se suma en la otra, y queda un comprobante numerado (R-0001) para imprimir y mandar con la mercadería."
         ]
       }
@@ -260,7 +260,7 @@ export const GUIAS = [
   {
     "id": "5-cancelar-una-venta",
     "capitulo": "Cajero",
-    "titulo": "Cancelar una venta",
+    "titulo": "Cancelar una venta, devoluciones y cambios",
     "perfiles": [
       "cajero",
       "administrador"
@@ -280,10 +280,10 @@ export const GUIAS = [
         "texto": "**Devoluciones (ventas de cualquier fecha):** si el cliente devuelve algo, por ejemplo días después, en las acciones de la venta elegí **Registrar devolución**. Marcá qué productos y cuántas unidades vuelven (en celulares, qué IMEI), y en cada uno si **vuelve al stock** (destildalo si vino fallado). El monto se calcula con lo que pagó el cliente por esas unidades (con descuento o recargo) y se puede bajar, no subir; en efectivo, la caja tiene que tener esa plata; el dinero se devuelve **por los mismos medios con que pagó**, en proporción (por ejemplo, si pagó $ 60.000 en efectivo y $ 40.000 por transferencia y devuelve la mitad, se proponen $ 30.000 en efectivo y $ 20.000 por transferencia; lo pagado en **dólares se devuelve en dólares** a la cotización de la venta, y con crédito con recargo se devuelve todo lo pagado). Si no se puede por esos medios, presioná **Devolver con otro medio**: elegí uno o varios (efectivo, transferencia, débito, crédito o dólares) con su monto; la suma tiene que dar el monto a devolver (el sistema te dice cuánto falta o sobra). Escribí el **motivo de la devolución** (es obligatorio). El dinero sale de la **caja abierta de hoy de la sucursal de la venta** (la registra el cajero de esa caja o el administrador). La venta original no se modifica: queda con el estado **Con devolución** (o **Devuelta** si se devolvió todo), y el comprobante se puede imprimir o mandar por WhatsApp. Una venta con devoluciones ya no se puede cancelar. En los reportes, la devolución resta el día en que se hizo. Si la venta tiene cliente, también se puede devolver como **Saldo a favor** (no sale de la caja: le queda al cliente para otra compra)."
       },
       {
-        "texto": "**Cambios (el cliente entrega algo y se lleva otra cosa):** en las acciones de la venta elegí **Cambiar productos**, sin importar la fecha. Marcá qué entrega (y si vuelve al stock) y buscá o escaneá lo que se lleva. Lo que entrega vale **lo que pagó por eso**; lo nuevo, el **precio de lista de hoy**. Si lo nuevo vale más, paga la diferencia con el medio que elijas (con su descuento o recargo). Si vale menos, elegí si la diferencia **se le devuelve** (por los mismos medios con que pagó, o todo por otro medio) o **queda como saldo a favor** (si la venta no tenía cliente, elegilo o crealo). Se pueden cambiar también productos que no llevan descuento. El cambio queda anotado en la venta original (estado **Con cambio**, con el detalle y el enlace a la venta nueva) y se registra una venta nueva con lo que se lleva; en esa venta, lo entregado figura como «A cuenta por cambio». La venta de un cambio no se cancela: si devuelve lo que se llevó, se registra una devolución. Hace falta la caja abierta de la sucursal de la venta."
+        "texto": "**Cambios (el cliente entrega algo y se lleva otra cosa):** en las acciones de la venta elegí **Cambiar productos**, sin importar la fecha. Marcá qué entrega (y si vuelve al stock) y buscá o escaneá lo que se lleva. Lo que entrega vale **lo que pagó por eso**; lo nuevo, el **precio de lista de hoy**. Si lo nuevo vale más, paga la diferencia con el medio que elijas (con su descuento o recargo). Si vale menos, elegí si la diferencia **se le devuelve** (por los mismos medios con que pagó, o todo por otro medio) o **queda como saldo a favor** (si la venta no tenía cliente, elegilo o crealo). Se pueden cambiar también productos que no llevan descuento. El sistema pregunta si estás seguro y muestra el resultado; al confirmar, el comprobante del cambio se puede imprimir o mandar por WhatsApp. El cambio queda anotado en la venta original (estado **Con cambio**, o **Cambiada** si cambió todo lo que había comprado, con lo que entregó, lo que se llevó, el resultado, el motivo y el enlace a la venta nueva) y se registra una venta nueva con lo que se lleva; en esa venta, lo entregado figura como «A cuenta por cambio». La venta de un cambio no se cancela: si devuelve lo que se llevó, se registra una devolución. Hace falta la caja abierta de la sucursal de la venta (lo registra el cajero que la abrió o el administrador). En la caja solo cuenta el dinero que entra o sale: lo entregado a cuenta no suma, y en los movimientos se aclara junto a la venta."
       },
       {
-        "texto": "**Usar el saldo a favor:** al elegir en una venta un cliente que tiene saldo a favor, el sistema pregunta **¿Usar saldo a favor?**. Si decís que sí, se resta del total (abajo aparece la línea **Saldo a favor**) y se cobra solo el resto; si cubre todo, no hay nada que cobrar. Se puede activar o desactivar con la casilla **Usar saldo a favor**. Si la venta se cancela, el saldo vuelve al cliente. El saldo de cada cliente se ve en **Clientes** (columna **Saldo a favor** y, en sus acciones, **Ver saldo a favor** con cada movimiento). No vence."
+        "texto": "**Usar el saldo a favor:** al elegir en una venta un cliente que tiene saldo a favor, el sistema pregunta **¿Usar saldo a favor?**. Si decís que sí, se resta del total (abajo aparece la línea **Saldo a favor**) y se cobra solo el resto; si cubre todo, no hay nada que cobrar. Se puede activar o desactivar con la casilla **Usar saldo a favor**. Si la venta se cancela o se devuelve, el saldo vuelve al cliente. Lo pagado con saldo no entra a la caja. El saldo de cada cliente se ve en **Clientes** (columna **Saldo a favor** y, en sus acciones, **Ver saldo a favor** con cada movimiento). No vence."
       },
       {
         "texto": "**Cancelar una orden de reparación:** en sus acciones, **Cancelar orden**. Si la orden no tiene pagos, la puede cancelar cualquiera que cambie estados. Si tiene pagos (por ejemplo, una seña), se devuelven en la **caja abierta de la sucursal de la orden**, con el mismo medio de cada cobro: la cancela el cajero que abrió esa caja o el administrador, y la caja tiene que estar abierta."
@@ -411,7 +411,7 @@ export const GUIAS = [
         ]
       },
       {
-        "texto": "El vendedor no cobra reparaciones, no registra ingresos o egresos de caja y no cancela ventas: para eso, pedíselo al cajero."
+        "texto": "El vendedor no cobra reparaciones, no registra ingresos o egresos de caja y no cancela ventas ni registra devoluciones o cambios: para eso, pedíselo al cajero. Si el cliente tiene **saldo a favor**, al elegirlo el sistema pregunta si lo usa (se resta del total), igual que en la venta del cajero."
       }
     ]
   },
@@ -562,7 +562,7 @@ export const GUIAS = [
       {
         "pasos": [
           "Abrí la orden.",
-          "Si estaba “En diagnóstico”, cargá los tipos de reparación (si no existe, crealo en el momento desde el buscador): el presupuesto se calcula solo y el mostrador puede avisarle al cliente.",
+          "Si estaba “En diagnóstico”, cargá los tipos de reparación con **Definir reparación** (si no existe, crealo en el momento desde el buscador): el presupuesto se calcula solo y el mostrador puede avisarle al cliente. Para corregir otros datos de la orden (equipo, IMEI, falla, cliente), usá **Editar orden** mientras no esté en reparación.",
           "Avanzá el estado: Ingresada → En reparación → Lista para entregar. Al pasar a **En reparación** el sistema pregunta qué técnico la repara (si sos vos, ya aparecés elegido): queda en la orden y en el historial del técnico. Cada cambio de estado pide confirmación. Si se avanzó por error, en las acciones está **Volver a …** para retroceder un paso (desde «Entregada» no se puede volver).",
           "Al pasarla a **Lista para entregar**, el sistema pregunta si querés **avisarle al cliente por WhatsApp** que ya puede retirar el equipo (ver la guía «Avisar al cliente que el equipo está listo»)."
         ]
@@ -619,8 +619,8 @@ export const GUIAS = [
       {
         "pasos": [
           "En **Configuración → Medios de pago**, arriba, elegí el **Redondeo** de lo que se cobra con descuento o recargo (a los $ 10, $ 100 o $ 1.000 más cercanos, o sin redondeo) y presioná **Guardar**. Solo en pesos: los dólares van con centavos.",
-          "Debajo está el listado de **Descuentos y recargos por medio de pago**: efectivo, transferencia, débito y dólares (billete), con su ajuste y un ejemplo. Para cambiar uno, en sus acciones (⋮) elegí **Editar**, indicá **Descuento**, **Recargo** o **Sin ajuste** y el %, y guardá.",
-          "Presioná **Guardar descuentos**: se aplican solos al cobrar **ventas y reparaciones** (en un pago mixto, cada medio sobre la parte que paga) y la **Lista de precios** se actualiza. El crédito usa el recargo de cada plan de cuotas de las tarjetas.",
+          "Debajo está el listado de **Descuentos y recargos por medio de pago**: efectivo, transferencia, débito y dólares (billete), con su ajuste y un ejemplo. Para cambiar uno, en sus acciones (⋮) elegí **Editar**, indicá **Descuento**, **Recargo** o **Sin ajuste** y el %, y presioná **Guardar**.",
+          "Desde ese momento se aplican solos al cobrar **ventas, cambios y reparaciones** (en un pago mixto, cada medio sobre la parte que paga) y la **Lista de precios** se actualiza. El crédito usa el recargo de cada plan de cuotas de las tarjetas.",
           "Si un producto no lleva descuento (por ejemplo, está en oferta), en su ficha marcá **No aplica descuento por medio de pago**: se cobra a precio de lista con cualquier medio (los recargos sí se aplican).",
           "Cada cambio queda en el Registro de actividad (quién, cuándo y de cuánto a cuánto)."
         ]
@@ -738,6 +738,22 @@ export const PROBLEMAS = [
     "Ya hay una caja abierta en la sucursal, ya tenés otra caja abierta, o la caja de hoy ya se abrió y se cerró (se abre una por día)."
   ],
   [
+    "No me deja cancelar una venta que salió de un cambio.",
+    "Es a propósito: el cambio ya movió el stock y el dinero de las dos ventas. Si el cliente devuelve lo que se llevó, registrá una **devolución** de esa venta."
+  ],
+  [
+    "No me deja dejar la diferencia de un cambio como saldo a favor.",
+    "El saldo queda a nombre de un cliente: si la venta no tenía cliente, elegilo o crealo en la ventana del cambio."
+  ],
+  [
+    "No me deja usar el saldo a favor del cliente.",
+    "Revisá el saldo en **Clientes** (Ver saldo a favor): no se puede usar más de lo que tiene ni más que el total de la venta. Si mientras tanto se usó en otra venta, el sistema avisa: revisá y confirmá de nuevo."
+  ],
+  [
+    "No puedo editar una orden de reparación.",
+    "Se edita solo mientras está **En diagnóstico** o **Ingresada**. Si ya está en reparación, pedile al técnico que la vuelva un paso atrás (**Volver a …**). La sucursal no se cambia: cancelá la orden y creala de nuevo."
+  ],
+  [
     "No puedo cancelar una venta (siendo cajero).",
     "La venta es de una caja ya cerrada, o la caja la abrió otra persona. Pedí ayuda al administrador."
   ],
@@ -821,6 +837,10 @@ export const GLOSARIO = [
     "Registro de todo el dinero que entra y sale de una sucursal en un día."
   ],
   [
+    "Cambio",
+    "El cliente entrega productos de una venta y se lleva otros. Queda anotado en la venta original y se registra una venta nueva con lo que se lleva."
+  ],
+  [
     "Estado de la orden",
     "Etapa en la que está una reparación: en diagnóstico, ingresada, en reparación, lista para entregar, entregada o cancelada."
   ],
@@ -847,6 +867,10 @@ export const GLOSARIO = [
   [
     "Remito interno",
     "Comprobante de un envío de mercadería de una sucursal a la otra."
+  ],
+  [
+    "Saldo a favor",
+    "Plata que le queda al cliente por un cambio o una devolución, para usar en otra compra. No vence y no sale de la caja."
   ],
   [
     "Seña",
