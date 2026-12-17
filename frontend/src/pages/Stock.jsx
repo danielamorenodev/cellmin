@@ -103,141 +103,155 @@ function MovimientoModal({ onClose, onSave, productoInicial = null, sucursalInic
     }
   };
 
+  // Producto elegido: arriba del buscador en el celular; a la derecha en la computadora
+  const elegido = (
+    <div className="rounded-xl border border-blue-200 bg-blue-50 px-3 py-2.5 text-sm">
+      {productoSeleccionado ? (
+        <>
+          <p className="text-xs text-gray-500">Producto elegido</p>
+          <p className="font-medium text-gray-800 break-words">{productoSeleccionado.nombre}</p>
+          {productoSeleccionado.tiene_variantes && (
+            <p className={`text-xs ${form.variante_nombre ? "text-gray-700" : "text-orange-700"}`}>
+              {form.variante_nombre || "Elegí la variante en la lista"}
+            </p>
+          )}
+        </>
+      ) : (
+        <p className="text-gray-600">Todavía no elegiste el producto: buscalo o escanealo.</p>
+      )}
+    </div>
+  );
+
   return (
     <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-2xl w-full max-w-lg max-h-[92vh] overflow-y-auto shadow-xl">
-        <div className="p-6 border-b border-gray-100">
+      <div className="bg-white rounded-2xl w-full max-w-5xl max-h-[92vh] shadow-xl flex flex-col">
+        <div className="px-6 py-4 border-b border-gray-100 shrink-0">
           <h2 className="text-lg font-semibold text-gray-800">
             Nuevo Movimiento de Stock
           </h2>
         </div>
-        <form onSubmit={handleSubmit} className="p-6 space-y-4">
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              Sucursal *
-            </label>
-            {sucursalUnica ? (
-              <div className="w-full px-3 py-2 border border-gray-200 bg-gray-50 rounded-xl text-sm text-gray-700">
-                {nombreSucursal(sucursalUnica)}
-              </div>
-            ) : (
-              <select
-                required
-                value={form.sucursal}
-                onChange={(e) => setForm({ ...form, sucursal: e.target.value })}
-                className="w-full px-3 py-2 border border-gray-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-              >
-                <option value="">Seleccionar sucursal</option>
-                {sucursalesOpc.map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {o.label}
-                  </option>
-                ))}
-              </select>
-            )}
-          </div>
-
-          <div>
-            <p className="block text-sm font-medium text-gray-700 mb-1">Producto *</p>
-            <SelectorProducto
-              productos={productos}
-              sucursal={form.sucursal || undefined}
-              elegido={form.producto_id ? { producto_id: form.producto_id, variante_nombre: form.variante_nombre } : null}
-              onElegir={(p, v) => {
-                setProductoSeleccionado(p);
-                setForm((f) => ({ ...f, producto_id: p.id, variante_nombre: v?.nombre || "" }));
-              }}
-            />
-            {productoSeleccionado && (
-              <p className="mt-2 text-sm text-gray-700 bg-blue-50 rounded-xl px-3 py-2">
-                <span className="font-medium break-words">{productoSeleccionado.nombre}</span>
-                {productoSeleccionado.tiene_variantes && (
-                  <span className="block text-xs text-gray-600">
-                    {form.variante_nombre || "Elegí la variante en la lista"}
-                  </span>
+        <form onSubmit={handleSubmit} className="flex flex-col min-h-0 flex-1">
+          <div className="overflow-y-auto px-6 py-5 grid gap-5 lg:grid-cols-2 lg:items-start">
+            <div className="space-y-4 lg:sticky lg:top-0">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Sucursal *
+                </label>
+                {sucursalUnica ? (
+                  <div className="w-full px-3 py-2 border border-gray-200 bg-gray-50 rounded-xl text-sm text-gray-700">
+                    {nombreSucursal(sucursalUnica)}
+                  </div>
+                ) : (
+                  <select
+                    required
+                    value={form.sucursal}
+                    onChange={(e) => setForm({ ...form, sucursal: e.target.value })}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  >
+                    <option value="">Seleccionar sucursal</option>
+                    {sucursalesOpc.map((o) => (
+                      <option key={o.value} value={o.value}>
+                        {o.label}
+                      </option>
+                    ))}
+                  </select>
                 )}
-              </p>
-            )}
-          </div>
-
-          {itemStock && form.sucursal && (
-            <p className="text-sm text-gray-600 bg-gray-50 rounded-xl px-3 py-2">
-              Stock actual en {nombreSucursal(form.sucursal)}:{" "}
-              <span className="font-semibold text-gray-800">
-                {stockDisponible}
-              </span>
-            </p>
-          )}
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Tipo *
-              </label>
-              <select
-                value={form.tipo}
-                onChange={(e) => setForm({ ...form, tipo: e.target.value })}
-                className="w-full px-3 py-2 border border-gray-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-              >
-                <option value="entrada">Entrada (suma al stock)</option>
-                <option value="salida">Salida (resta al stock)</option>
-                <option value="ajuste">Ajuste (establece el stock)</option>
-              </select>
+              </div>
+              <div className="lg:hidden">{elegido}</div>
+              <div>
+                <p className="block text-sm font-medium text-gray-700 mb-1">Producto *</p>
+                <SelectorProducto
+                  productos={productos}
+                  sucursal={form.sucursal || undefined}
+                  elegido={form.producto_id ? { producto_id: form.producto_id, variante_nombre: form.variante_nombre } : null}
+                  onElegir={(p, v) => {
+                    setProductoSeleccionado(p);
+                    setForm((f) => ({ ...f, producto_id: p.id, variante_nombre: v?.nombre || "" }));
+                  }}
+                />
+              </div>
             </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Cantidad *
-              </label>
-              <InputNumero
-                value={form.cantidad}
-                onChange={(v) => setForm({ ...form, cantidad: v })}
-                decimales={0}
-                required
-                className="w-full px-3 py-2 border border-gray-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
+            <div className="space-y-4">
+              <div className="hidden lg:block">{elegido}</div>
+              {itemStock && form.sucursal && (
+                <p className="text-sm text-gray-600 bg-gray-50 rounded-xl px-3 py-2">
+                  Stock actual en {nombreSucursal(form.sucursal)}:{" "}
+                  <span className="font-semibold text-gray-800">
+                    {stockDisponible}
+                  </span>
+                </p>
+              )}
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    Tipo *
+                  </label>
+                  <select
+                    value={form.tipo}
+                    onChange={(e) => setForm({ ...form, tipo: e.target.value })}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  >
+                    <option value="entrada">Entrada (suma al stock)</option>
+                    <option value="salida">Salida (resta al stock)</option>
+                    <option value="ajuste">Ajuste (establece el stock)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    Cantidad *
+                  </label>
+                  <InputNumero
+                    value={form.cantidad}
+                    onChange={(v) => setForm({ ...form, cantidad: v })}
+                    decimales={0}
+                    required
+                    className="w-full px-3 py-2 border border-gray-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Motivo *
+                </label>
+                <select
+                  value={form.motivo}
+                  onChange={(e) => setForm({ ...form, motivo: e.target.value })}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                >
+                  <option value="ajuste_manual">Ajuste manual</option>
+                  <option value="devolucion">Devolución</option>
+                  <option value="perdida">Pérdida / Rotura</option>
+                  <option value="inventario">Conteo de inventario</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Notas
+                </label>
+                <textarea
+                  value={form.notas}
+                  onChange={(e) => setForm({ ...form, notas: e.target.value })}
+                  rows={2}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none"
+                />
+              </div>
             </div>
           </div>
-
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              Motivo *
-            </label>
-            <select
-              value={form.motivo}
-              onChange={(e) => setForm({ ...form, motivo: e.target.value })}
-              className="w-full px-3 py-2 border border-gray-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-            >
-              <option value="ajuste_manual">Ajuste manual</option>
-              <option value="devolucion">Devolución</option>
-              <option value="perdida">Pérdida / Rotura</option>
-              <option value="inventario">Conteo de inventario</option>
-            </select>
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              Notas
-            </label>
-            <textarea
-              value={form.notas}
-              onChange={(e) => setForm({ ...form, notas: e.target.value })}
-              rows={2}
-              className="w-full px-3 py-2 border border-gray-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none"
-            />
-          </div>
-
-          <div className="flex gap-3 pt-2">
+          <div className="flex gap-3 sm:justify-end px-6 py-3 border-t border-gray-100 shrink-0">
             <button data-cerrar
               type="button"
               onClick={onClose}
-              className="flex-1 py-2 border border-gray-300 text-gray-700 rounded-xl text-sm hover:bg-gray-50 transition"
+              className="flex-1 sm:flex-none sm:w-40 py-2 border border-gray-300 text-gray-700 rounded-xl text-sm hover:bg-gray-50 transition"
             >
               Cancelar
             </button>
             <button
               type="submit"
               disabled={loading}
-              className="flex-1 py-2 bg-blue-600 text-white rounded-xl text-sm hover:bg-blue-700 disabled:bg-blue-400 transition"
+              className="flex-1 sm:flex-none sm:w-48 py-2 bg-blue-600 text-white rounded-xl text-sm hover:bg-blue-700 disabled:bg-blue-400 transition"
             >
               {loading ? "Guardando..." : "Registrar"}
             </button>

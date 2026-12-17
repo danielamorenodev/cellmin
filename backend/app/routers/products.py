@@ -92,6 +92,7 @@ async def create_product(product: ProductCreate, current_user: dict = Depends(ge
     datos = normalizar_moneda(datos, await cotizacion_venta(db) if datos.get("precio_en_usd") else None)
     _validar_mapas(datos, "Producto")
     for v in datos["variantes"]:
+        v.pop("nombre_original", None)  # solo tiene sentido al editar
         _validar_mapas(v, f"Variante '{v['nombre']}'")
     if datos["tiene_variantes"]:
         datos["stock_sucursal"] = mapa()
@@ -145,7 +146,9 @@ async def update_product(product_id: str, product: ProductUpdate, current_user: 
         nuevas = []
         for v in update_data["variantes"]:
             _validar_mapas(v, f"Variante '{v['nombre']}'")
-            previa = previas.get(v["nombre"])
+            # Una variante que ya existía conserva su stock (también si se le
+            # cambió el nombre): el stock se cambia solo con movimientos
+            previa = previas.get(v.pop("nombre_original", None) or v["nombre"])
             if previa:
                 v["stock_sucursal"] = previa["stock_sucursal"]
                 v["stock_actual"] = previa["stock_actual"]

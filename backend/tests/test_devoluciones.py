@@ -85,7 +85,7 @@ def test_devolucion_con_descuento_devuelve_lo_pagado(client, admin, cajero):
     r = client.post("/api/sales/", headers=cajero["headers"], json={
         "items": [{"producto_id": p["id"], "nombre_producto": p["nombre"], "cantidad": 2, "precio_unitario": 10000, "subtotal": 20000}],
         "total": 18000, "metodo_pago": "efectivo",
-        "pagos": [{"metodo": "efectivo", "monto": 18000}]})
+        "pagos": [{"metodo": "efectivo", "aplicar_descuento": True, "monto": 18000}]})
     assert r.status_code == 200, r.text
     d = client.post(f"/api/sales/{r.json()['id']}/devolucion", headers=cajero["headers"], json={"motivo": "Prueba", "items": [{"indice": 0, "cantidad": 1}]})
     assert d.status_code == 200 and d.json()["monto"] == 9000

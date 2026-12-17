@@ -373,8 +373,8 @@ function VarianteForm({
             [suc]: v,
           })
         }
-        stockSoloLectura={!!variante.id}
-        soloMinimo={soloMinimo && !variante.id}
+        stockSoloLectura={!!variante.nombre_original}
+        soloMinimo={soloMinimo && !variante.nombre_original}
       />
     </div>
   );
@@ -426,6 +426,8 @@ export function ProductoModal({ producto, categorias, onClose, onSave, sinStockI
     sin_descuento_medio: producto?.sin_descuento_medio || false,
     variantes: (producto?.variantes || []).map((v) => ({
       ...v,
+      // Variante que ya existía: su stock no se edita acá (aunque se le cambie el nombre)
+      nombre_original: v.nombre,
       stock_sucursal: mapaDe(v, "stock"),
       stock_minimo_sucursal: mapaDe(v, "minimo"),
     })),
@@ -597,7 +599,7 @@ export function ProductoModal({ producto, categorias, onClose, onSave, sinStockI
           base.precio_costo_usd = null;
           base.precio_venta_usd = null;
         }
-        return v.id
+        return v.nombre_original
           ? base
           : { ...base, stock_sucursal: mapaAEnteros(stock_sucursal) };
       });

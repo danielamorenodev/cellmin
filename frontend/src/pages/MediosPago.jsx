@@ -381,6 +381,9 @@ function AjustesMedios() {
       <h2 className="font-semibold text-gray-800 flex items-center gap-2">
         <Percent size={18} className="text-blue-600" /> Descuentos y recargos por medio de pago
       </h2>
+      <p className="text-sm text-gray-500 -mt-2">
+        El descuento en efectivo se aplica solo si se marca «Aplicar descuento» al cobrar.
+      </p>
       <div className="hidden lg:block bg-white rounded-2xl shadow-sm border border-gray-100 overflow-x-auto">
         <table className="w-full">
           <thead className="bg-gray-50 border-b border-gray-100">

@@ -1,13 +1,10 @@
 import { formatCurrency, formatDateTime, formatUSD, nombreMedio, textoTarjeta } from "./helpers";
 import { resumenPagosOrden } from "./cobro";
 import { pagosDeDevolucion, resultadoCambio, textoPagos } from "./devoluciones";
+import { localDe } from "./locales";
 
-// Datos de cada local para el mensaje (los mismos de la orden impresa)
-const LOCALES = {
-  sucursal_1: "Cellmin — General Paz (25 de Mayo 1337)",
-  sucursal_2: "Cellmin — Yofre Norte (Alsina 2202)",
-};
-const local = (s) => LOCALES[s] || LOCALES.sucursal_1;
+// "Cellmin — General Paz (25 de Mayo 1337)"
+const local = (s) => `${localDe(s).nombre} (${localDe(s).direccion})`;
 
 // Pasa un teléfono argentino al formato que pide WhatsApp: 549 + código de
 // área + número, sin el 0 ni el 15. Ej.: "0351 15-555-1234" → "5493515551234".

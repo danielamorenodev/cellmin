@@ -9,9 +9,10 @@ from html import escape
 from app.utils.cajas import ZONA_AR
 from app.utils.cobro import resumen_pagos_orden
 
+# Datos de cada local (los mismos que frontend/src/utils/locales.js)
 SUCURSALES = {
     "sucursal_1": {"nombre": "Cellmin — General Paz", "direccion": "25 de Mayo 1337, General Paz"},
-    "sucursal_2": {"nombre": "Cellmin — Yofre Norte", "direccion": "Alsina 2202, Yofre Norte"},
+    "sucursal_2": {"nombre": "Cellmin — Nueva Córdoba", "direccion": "Ituzaingó 687, Nueva Córdoba"},
 }
 
 METODOS = {

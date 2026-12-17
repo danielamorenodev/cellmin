@@ -5,6 +5,9 @@
 // recargo del plan, sobre la parte del precio de lista que cubre. Lo que se
 // cobra con un medio cubre (monto / factor) de la lista. Con ajuste, lo
 // cobrado en pesos se redondea; por eso se acepta medio redondeo de diferencia.
+//
+// El descuento en efectivo es opcional: se aplica solo si el pago lo pide
+// ("aplicar_descuento", la casilla «Aplicar descuento»).
 import { useEffect, useState } from "react";
 import { preciosService } from "../services/precios.service";
 
@@ -14,12 +17,20 @@ const CONFIG_INICIAL = { ajustes: { efectivo: 0, transferencia: 0, debito: 0, us
 
 export const redondear = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
 
+// Medios cuyo descuento se aplica solo si se pide en el pago
+export const DESCUENTO_OPCIONAL = ["efectivo"];
+
+// ¿Este medio tiene un descuento que hay que pedir? (para mostrar la casilla)
+export const descuentoOpcional = (metodo, ajustes) =>
+  DESCUENTO_OPCIONAL.includes(metodo) && (Number(ajustes?.[metodo]) || 0) < 0;
+
 // { f, pct } de un medio sobre el precio de lista
-export function factorMedio(metodo, ajustes, recargoPlan = 0, fraccion = 1) {
+export function factorMedio(metodo, ajustes, recargoPlan = 0, fraccion = 1, aplicarDescuento = false) {
   let pct;
   if (metodo === "credito") pct = Number(recargoPlan) || 0;
   else {
     pct = Number(ajustes?.[metodo]) || 0;
+    if (pct < 0 && DESCUENTO_OPCIONAL.includes(metodo) && !aplicarDescuento) pct = 0;
     if (pct < 0) pct *= fraccion;
   }
   pct = Math.round(pct * 10000) / 10000;
@@ -87,8 +98,8 @@ export function useConfigCobro() {
 }
 
 // Lo que se cobra con un solo medio que cubre toda la lista (en pesos)
-export function cobroSimple(lista, metodo, { ajustes, redondeo }, recargo = 0, fraccion = 1) {
-  const { f, pct } = factorMedio(metodo, ajustes, recargo, fraccion);
+export function cobroSimple(lista, metodo, { ajustes, redondeo }, recargo = 0, fraccion = 1, aplicarDescuento = false) {
+  const { f, pct } = factorMedio(metodo, ajustes, recargo, fraccion, aplicarDescuento);
   const bruto = lista * f;
   return { f, pct, cobrado: metodo === "usd" ? redondear(bruto) : redondearCobro(bruto, redondeo, metodo, pct) };
 }
@@ -98,7 +109,7 @@ export function cobroSimple(lista, metodo, { ajustes, redondeo }, recargo = 0, f
 // o sobra (en precio de lista) y el vuelto (con dólares).
 export function calcularMixto(lista, pagos, { ajustes, redondeo }, tarjetas, fraccion = 1) {
   const filas = pagos.map((p) => {
-    const { f, pct } = factorMedio(p.metodo, ajustes, recargoPlan(p, tarjetas), fraccion);
+    const { f, pct } = factorMedio(p.metodo, ajustes, recargoPlan(p, tarjetas), fraccion, p.aplicar_descuento);
     return { ...p, f, pct, base: (p.pesos || 0) / f };
   });
   const enPesos = filas.filter((x) => x.metodo !== "usd");
@@ -119,8 +130,8 @@ export function calcularMixto(lista, pagos, { ajustes, redondeo }, tarjetas, fra
 }
 
 // Lo que tiene que cobrar un medio para cubrir "base" de lista
-export function montoParaCubrir(base, metodo, { ajustes, redondeo }, recargo = 0, fraccion = 1) {
-  const { f, pct } = factorMedio(metodo, ajustes, recargo, fraccion);
+export function montoParaCubrir(base, metodo, { ajustes, redondeo }, recargo = 0, fraccion = 1, aplicarDescuento = false) {
+  const { f, pct } = factorMedio(metodo, ajustes, recargo, fraccion, aplicarDescuento);
   if (base <= 0) return 0;
   return metodo === "usd" ? redondear(base * f) : redondearCobro(base * f, redondeo, metodo, pct);
 }
@@ -134,8 +145,8 @@ export const nombreMedio = (m) => NOMBRES[m] || m;
 // saldo y cuánto habría que cobrar con ese medio para saldarla.
 export function cobroOrden(saldo, pago, pesos, cfg, tarjetas) {
   const recargo = recargoPlan(pago, tarjetas);
-  const { f, pct } = factorMedio(pago.metodo, cfg.ajustes, recargo);
-  const paraSaldar = montoParaCubrir(saldo, pago.metodo, cfg, recargo);
+  const { f, pct } = factorMedio(pago.metodo, cfg.ajustes, recargo, 1, pago.aplicar_descuento);
+  const paraSaldar = montoParaCubrir(saldo, pago.metodo, cfg, recargo, 1, pago.aplicar_descuento);
   let base = pesos / f;
   let vuelto = 0;
   let excede = false;

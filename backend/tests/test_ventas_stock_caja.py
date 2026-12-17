@@ -169,11 +169,18 @@ def test_precio_y_descuento_los_calcula_el_servidor(client, admin, cajero, produ
     # Un total armado en el navegador que no coincide con los precios reales se rechaza
     r = _vender(client, cajero, producto, total=1)
     assert r.status_code == 409
-    # 10 % de descuento en efectivo (Medios de pago) sobre 2 × 10.000 = 18.000
+    # 10 % de descuento en efectivo (Medios de pago) sobre 2 × 10.000 = 18.000,
+    # solo si se pide: el descuento en efectivo es opcional
     assert client.put("/api/precios/ajustes", headers=admin["headers"], json={"efectivo": -10}).status_code == 200
     r = _vender(client, cajero, producto, cantidad=2, total=18000)
+    assert r.status_code == 409  # sin pedirlo, el total es el de lista
+    r = _vender(client, cajero, producto, cantidad=2, total=18000,
+                pagos=[{"metodo": "efectivo", "aplicar_descuento": True, "monto": 0}])
     assert r.status_code == 200, r.text
     assert r.json()["total"] == 18000
+    r = _vender(client, cajero, producto, cantidad=2, total=20000)
+    assert r.status_code == 200, r.text
+    assert r.json()["total"] == 20000
 
 
 def test_recargo_en_porcentaje(client, admin, cajero, producto):
@@ -305,3 +312,24 @@ def test_no_se_deja_en_caja_mas_de_lo_contado(client, cajero):
     r = client.post("/api/cash/cerrar", headers=cajero["headers"], json={
         "montos_por_metodo": [{"metodo": "efectivo", "monto": 1000}], "dejar_en_caja": 2000})
     assert r.status_code == 400
+
+
+def test_editar_producto_no_cambia_el_stock_de_sus_variantes(client, admin):
+    cat = client.post("/api/categories/", headers=admin["headers"], json={"nombre": "Fundas"}).json()["id"]
+    base = {"nombre": "Funda lisa", "categoria_id": cat, "unidad_medida": "unidad",
+            "tiene_variantes": True, "precio_costo": 0, "precio_venta": 0}
+    p = client.post("/api/products/", headers=admin["headers"], json={**base, "variantes": [
+        {"nombre": "Negra", "precio_costo": 2000, "precio_venta": 5000, "stock_sucursal": {"sucursal_1": 3, "sucursal_2": 1}},
+    ]}).json()
+    # Se intenta cambiar el stock, también renombrando la variante: se conserva
+    r = client.put(f"/api/products/{p['id']}", headers=admin["headers"], json={**base, "variantes": [
+        {"nombre": "Negra mate", "nombre_original": "Negra", "precio_costo": 2000, "precio_venta": 5000,
+         "stock_sucursal": {"sucursal_1": 99, "sucursal_2": 99}},
+        {"nombre": "Roja", "precio_costo": 2000, "precio_venta": 5000, "stock_sucursal": {"sucursal_1": 2, "sucursal_2": 0}},
+    ]})
+    assert r.status_code == 200, r.text
+    doc = client.portal.call(database.get_db().productos.find_one, {"_id": ObjectId(p["id"])})
+    stock = {v["nombre"]: v["stock_sucursal"] for v in doc["variantes"]}
+    # La renombrada conserva su stock; la nueva entra con su stock inicial
+    assert stock == {"Negra mate": {"sucursal_1": 3, "sucursal_2": 1}, "Roja": {"sucursal_1": 2, "sucursal_2": 0}}
+    assert all("nombre_original" not in v for v in doc["variantes"])

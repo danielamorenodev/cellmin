@@ -16,6 +16,8 @@ class Variante(BaseModel):
     # Stock y mínimo de cada sucursal: {"sucursal_1": 5, "sucursal_2": 0}
     stock_sucursal: Optional[Dict[str, int]] = None
     stock_minimo_sucursal: Optional[Dict[str, int]] = None
+    # Al editar: el nombre que tenía la variante (para conservar su stock si se renombra)
+    nombre_original: Optional[str] = None
 
     @field_validator("nombre")
     @classmethod

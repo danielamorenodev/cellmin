@@ -43,10 +43,10 @@ def test_cambio_por_algo_mas_caro_paga_la_diferencia_con_su_descuento(client, ad
     a = _producto(client, admin, stock1=5, precio=10000, nombre="Funda")
     b = _producto(client, admin, stock1=5, precio=15000, nombre="Templado")
     _abrir_caja(client, cajero)
-    v = _venta(client, cajero, [(a, 1)], 9000, [{"metodo": "efectivo", "monto": 0}])
+    v = _venta(client, cajero, [(a, 1)], 9000, [{"metodo": "efectivo", "aplicar_descuento": True, "monto": 0}])
     antes = _esperado(client, cajero)["efectivo"]
     # Entrega lo que pagó $ 9.000 (lista 10.000); lo nuevo vale 15.000: paga 5.000 de lista − 10 % = 4.500
-    r = _cambio(client, cajero, v["id"], [(0, 1)], [(b, 1)], 13500, pagos=[{"metodo": "efectivo", "monto": 0}])
+    r = _cambio(client, cajero, v["id"], [(0, 1)], [(b, 1)], 13500, pagos=[{"metodo": "efectivo", "aplicar_descuento": True, "monto": 0}])
     assert r.status_code == 200, r.text
     nueva = _venta_db(client, admin, r.json()["venta_nueva"]["id"])
     assert nueva["total"] == 13500 and nueva["subtotal"] == 15000
@@ -90,7 +90,7 @@ def test_cambio_por_algo_mas_barato_devuelve_la_diferencia(client, admin, cajero
     a = _producto(client, admin, stock1=5, precio=20000, nombre="Cargador")
     b = _producto(client, admin, stock1=5, precio=5000, nombre="Cable")
     _abrir_caja(client, cajero)
-    v = _venta(client, cajero, [(a, 1)], 18000, [{"metodo": "efectivo", "monto": 0}])
+    v = _venta(client, cajero, [(a, 1)], 18000, [{"metodo": "efectivo", "aplicar_descuento": True, "monto": 0}])
     antes = _esperado(client, cajero)["efectivo"]
     # Pagó 18.000 por 20.000 de lista; lo nuevo es 5.000 de lista: se aplican 4.500 y se devuelven 13.500
     r = _cambio(client, cajero, v["id"], [(0, 1)], [(b, 1)], 4500, diferencia="devolver")
@@ -100,7 +100,7 @@ def test_cambio_por_algo_mas_barato_devuelve_la_diferencia(client, admin, cajero
     total, por_metodo = _reporte(client, admin)
     assert total == 4500 and por_metodo == {"efectivo": 4500}
     # Sin elegir qué hacer con la diferencia, no se registra
-    v2 = _venta(client, cajero, [(a, 1)], 18000, [{"metodo": "efectivo", "monto": 0}])
+    v2 = _venta(client, cajero, [(a, 1)], 18000, [{"metodo": "efectivo", "aplicar_descuento": True, "monto": 0}])
     assert _cambio(client, cajero, v2["id"], [(0, 1)], [(b, 1)], 4500).status_code == 400
     # Devolver por otro medio
     r = _cambio(client, cajero, v2["id"], [(0, 1)], [(b, 1)], 4500, diferencia="devolver",
@@ -156,7 +156,7 @@ def test_saldo_cubre_toda_la_venta_y_devolucion_vuelve_al_saldo(client, admin, c
     a = _producto(client, admin, stock1=5, precio=10000, nombre="Funda")
     _abrir_caja(client, cajero)
     cli = _cliente(client, admin)
-    v = _venta(client, cajero, [(a, 2)], 18000, [{"metodo": "efectivo", "monto": 0}], cliente_id=cli)
+    v = _venta(client, cajero, [(a, 2)], 18000, [{"metodo": "efectivo", "aplicar_descuento": True, "monto": 0}], cliente_id=cli)
     # Devolución como saldo a favor
     r = client.post(f"/api/sales/{v['id']}/devolucion", headers=cajero["headers"], json={
         "motivo": "No lo quiere", "items": [{"indice": 0, "cantidad": 2}], "pagos": [{"metodo": "saldo", "monto": 18000}]})
@@ -186,9 +186,9 @@ def test_cambio_de_producto_sin_descuento_y_devolucion_posterior(client, admin, 
     b = _producto(client, admin, stock1=5, precio=12000, nombre="Templado")
     _abrir_caja(client, cajero)
     # 10.000 con descuento (9.000) + 10.000 sin descuento = 19.000
-    v = _venta(client, cajero, [(a, 1), (s, 1)], 19000, [{"metodo": "efectivo", "monto": 0}])
+    v = _venta(client, cajero, [(a, 1), (s, 1)], 19000, [{"metodo": "efectivo", "aplicar_descuento": True, "monto": 0}])
     # Cambia el sin descuento (pagó 10.000) por uno de 12.000: paga 2.000 − 10 % = 1.800
-    r = _cambio(client, cajero, v["id"], [(1, 1)], [(b, 1)], 11800, pagos=[{"metodo": "efectivo", "monto": 0}])
+    r = _cambio(client, cajero, v["id"], [(1, 1)], [(b, 1)], 11800, pagos=[{"metodo": "efectivo", "aplicar_descuento": True, "monto": 0}])
     assert r.status_code == 200, r.text
     assert r.json()["aplicado"] == 10000
     # Devolver después lo que se llevó: lo del cambio vuelve en efectivo (es lo que pagó)

@@ -80,7 +80,8 @@ def validar_cambio_estado(actual: str, nuevo: str):
 
 
 
-async def planear_cobro(db, metodo: str, monto: float, saldo: float, tarjeta_id=None, cuotas=None) -> dict:
+async def planear_cobro(db, metodo: str, monto: float, saldo: float, tarjeta_id=None, cuotas=None,
+                        aplicar_descuento: bool = False) -> dict:
     """Cómo se registra un cobro (seña o saldo) de una reparación.
     "monto" es lo que se cobra con ese medio (en "usd", los dólares recibidos).
     Cada medio aplica su descuento o recargo (Medios de pago; en crédito, el
@@ -90,7 +91,7 @@ async def planear_cobro(db, metodo: str, monto: float, saldo: float, tarjeta_id=
     recargo de la tarjeta, que va en "recargo"), "monto_caja" y "vuelto"."""
     cfg = await config_cobro(db)
     tarjeta = await datos_tarjeta(db, metodo, tarjeta_id, cuotas, 0)
-    f, pct = factor_medio(metodo, cfg["ajustes"], tarjeta.get("recargo_pct", 0))
+    f, pct = factor_medio(metodo, cfg["ajustes"], tarjeta.get("recargo_pct", 0), aplicar_descuento=aplicar_descuento)
     vuelto = 0.0
     if metodo != USD:
         cobrado = redondear(monto)
@@ -293,7 +294,7 @@ async def create_repair(repair: RepairCreate, current_user: dict = Depends(get_c
         if not caja:
             raise HTTPException(status_code=400, detail="Debe haber una caja abierta para cobrar la seña")
         plan_sena = await planear_cobro(db, sena["metodo"], sena["monto"], precio_total,
-                                        sena.get("tarjeta_id"), sena.get("cuotas"))
+                                        sena.get("tarjeta_id"), sena.get("cuotas"), sena.get("aplicar_descuento", False))
 
     numero = await get_next_number(db)
     pagos = []
@@ -473,7 +474,8 @@ async def add_payment(repair_id: str, pago: Pago, current_user: dict = Depends(g
     saldo_actual = repair.get("precio_total", 0) - repair.get("total_pagado", 0)
     if saldo_actual <= 0.01:
         raise HTTPException(status_code=400, detail="La orden no tiene saldo pendiente")
-    plan = await planear_cobro(db, pago.metodo, pago.monto, saldo_actual, pago.tarjeta_id, pago.cuotas)
+    plan = await planear_cobro(db, pago.metodo, pago.monto, saldo_actual, pago.tarjeta_id, pago.cuotas,
+                               pago.aplicar_descuento)
 
     nuevo_pago = {
         "monto": plan["monto"],

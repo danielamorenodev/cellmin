@@ -1,18 +1,7 @@
 import { Printer } from "lucide-react";
 import { formatCurrency, formatDateTime, describirPago } from "../../utils/helpers";
+import { localDe } from "../../utils/locales";
 
-const SUCURSALES = {
-  sucursal_1: {
-    nombre: "Cellmin — General Paz",
-    direccion: "25 de Mayo 1337",
-    barrio: "General Paz",
-  },
-  sucursal_2: {
-    nombre: "Cellmin — Yofre Norte",
-    direccion: "Alsina 2202",
-    barrio: "Yofre Norte",
-  },
-};
 
 // Todo dato que viene de la base se escapa antes de armar el HTML a imprimir
 // (un nombre con etiquetas HTML no puede ejecutar código en la página)
@@ -25,7 +14,7 @@ const escapar = (t) =>
     .replace(/'/g, "&#39;");
 
 export default function TicketVenta({ venta, cliente }) {
-  const sucursal = SUCURSALES[venta.sucursal] || SUCURSALES.sucursal_1;
+  const sucursal = localDe(venta.sucursal);
 
   const handlePrint = () => {
     const contenido = `

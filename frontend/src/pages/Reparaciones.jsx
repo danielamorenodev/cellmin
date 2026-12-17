@@ -58,7 +58,18 @@ import ComboCrear from "../components/ui/ComboCrear";
 import { marcasService } from "../services/marcas.service";
 import { usePersonal } from "../hooks/usePersonal";
 import CamposTarjeta from "../components/ui/CamposTarjeta";
-import { useConfigCobro, cobroOrden, montoParaCubrir, recargoPlan, factorMedio, textoPct, nombreMedio, resumenPagosOrden } from "../utils/cobro";
+import {
+  useConfigCobro,
+  cobroOrden,
+  descuentoOpcional,
+  montoParaCubrir,
+  recargoPlan,
+  factorMedio,
+  textoPct,
+  nombreMedio,
+  resumenPagosOrden,
+} from "../utils/cobro";
+import CasillaDescuento from "../components/ui/CasillaDescuento";
 import { useTarjetas } from "../hooks/useTarjetas";
 import { cajaService } from "../services/caja.service";
 import { useAuth } from "../context/AuthContext";
@@ -614,6 +625,7 @@ function NuevaReparacionModal({ onClose, onSave, cajaAbierta, userRol, orden = n
                 metodo: sena.metodo,
                 tarjeta_id: sena.tarjeta_id || null,
                 cuotas: sena.metodo === "credito" ? Number(sena.cuotas) || 1 : null,
+                aplicar_descuento: descuentoOpcional(sena.metodo, cfgCobro.ajustes) && !!sena.aplicar_descuento,
               },
             }
           : {}),
@@ -1054,6 +1066,11 @@ function NuevaReparacionModal({ onClose, onSave, cajaAbierta, userRol, orden = n
                       cobrado={senaEnPesos}
                       onChange={(datos) => setSena({ ...sena, ...datos })}
                     />
+                    <CasillaDescuento
+                      pago={sena}
+                      ajustes={cfgCobro.ajustes}
+                      onChange={(v) => setSena({ ...sena, aplicar_descuento: v })}
+                    />
                     {senaEsUSD && (
                       <p className="text-xs text-gray-500">
                         Equivale a{" "}
@@ -1322,14 +1339,15 @@ function PagoModal({ reparacion, onClose, onSave }) {
       : Math.round(pesos * 100) / 100;
 
   // Lo que cobra un medio para cubrir "base" del saldo (en la moneda de la línea)
-  const montoDeLinea = (p, base) => desdePesos(p.metodo, montoParaCubrir(base, p.metodo, cfgCobro, recargoPlan(p, tarjetas)));
+  const montoDeLinea = (p, base) =>
+    desdePesos(p.metodo, montoParaCubrir(base, p.metodo, cfgCobro, recargoPlan(p, tarjetas), 1, p.aplicar_descuento));
 
   // Un solo medio: mientras no se toque, el monto es lo que hay que cobrar con
   // ese medio para saldar la orden
   const unicoCargado = pagosCargados[0];
   const paraSaldarUnico = desdePesos(
     unicoCargado.metodo,
-    montoParaCubrir(saldo, unicoCargado.metodo, cfgCobro, recargoPlan(unicoCargado, tarjetas)),
+    montoParaCubrir(saldo, unicoCargado.metodo, cfgCobro, recargoPlan(unicoCargado, tarjetas), 1, unicoCargado.aplicar_descuento),
   );
   const pagos = !pagoMixto && !editado ? [{ ...unicoCargado, monto: paraSaldarUnico }] : pagosCargados;
 
@@ -1360,7 +1378,13 @@ function PagoModal({ reparacion, onClose, onSave }) {
   const autocompletar = (nuevos, index) => {
     if (!pagoMixto || nuevos.length !== 2) return nuevos;
     const otro = index === 0 ? 1 : 0;
-    const { f } = factorMedio(nuevos[index].metodo, cfgCobro.ajustes, recargoPlan(nuevos[index], tarjetas));
+    const { f } = factorMedio(
+      nuevos[index].metodo,
+      cfgCobro.ajustes,
+      recargoPlan(nuevos[index], tarjetas),
+      1,
+      nuevos[index].aplicar_descuento,
+    );
     const resto = Math.max(0, saldo - pesosDe(nuevos[index]) / f);
     const copia = [...nuevos];
     copia[otro] = { ...copia[otro], monto: montoDeLinea(copia[otro], resto) };
@@ -1388,6 +1412,7 @@ function PagoModal({ reparacion, onClose, onSave }) {
     if (field === "metodo") {
       newPagos[index].tarjeta_id = "";
       newPagos[index].cuotas = 1;
+      newPagos[index].aplicar_descuento = false;
     }
     // Al pasar de/hacia dólares se conserva el valor en pesos
     if (
@@ -1469,6 +1494,7 @@ function PagoModal({ reparacion, onClose, onSave }) {
           metodo: pago.metodo,
           tarjeta_id: pago.tarjeta_id || null,
           cuotas: pago.metodo === "credito" ? Number(pago.cuotas) || 1 : null,
+          aplicar_descuento: descuentoOpcional(pago.metodo, cfgCobro.ajustes) && !!pago.aplicar_descuento,
         });
       }
       toast.success(
@@ -1587,6 +1613,12 @@ function PagoModal({ reparacion, onClose, onSave }) {
                   tarjetas={tarjetas}
                   cobrado={pesosDe(pago)}
                   onChange={(datos) => cambiarTarjeta(index, datos)}
+                  className="col-span-2"
+                />
+                <CasillaDescuento
+                  pago={pago}
+                  ajustes={cfgCobro.ajustes}
+                  onChange={(v) => cambiarTarjeta(index, { aplicar_descuento: v })}
                   className="col-span-2"
                 />
                 {pesosDe(pago) > 0 && cobros[index] && (

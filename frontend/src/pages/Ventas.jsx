@@ -47,10 +47,12 @@ import {
   stockEn,
   MEDIOS_UNICOS, mensajeError, fechaLocal, SUCURSALES } from "../utils/helpers";
 import CamposTarjeta from "../components/ui/CamposTarjeta";
+import CasillaDescuento from "../components/ui/CasillaDescuento";
 import {
   useConfigCobro,
   cobroSimple,
   calcularMixto,
+  descuentoOpcional,
   montoParaCubrir,
   recargoPlan,
   factorMedio,
@@ -434,7 +436,7 @@ function NuevaVentaModal({ onClose, onSave, sucursal }) {
       : Math.round(pesos * 100) / 100;
   // Lo que cobra un medio para cubrir "base" de lista (en la moneda de la línea)
   const montoDeLinea = (p, base) =>
-    desdePesos(p.metodo, montoParaCubrir(base, p.metodo, cfgCobro, recargoPlan(p, tarjetas), fraccion));
+    desdePesos(p.metodo, montoParaCubrir(base, p.metodo, cfgCobro, recargoPlan(p, tarjetas), fraccion, p.aplicar_descuento));
 
   const hayUSD = pagos.some(esUSD);
   const sinCotizacion = hayUSD && !cotizacion.disponible;
@@ -448,11 +450,15 @@ function NuevaVentaModal({ onClose, onSave, sucursal }) {
     ajusteMedio = 0;
     textoAjuste = "Sin descuento";
   } else if (!pagoMixto) {
-    const simple = cobroSimple(lista, unico.metodo, cfgCobro, recargoPlan(unico, tarjetas), fraccion);
+    const simple = cobroSimple(lista, unico.metodo, cfgCobro, recargoPlan(unico, tarjetas), fraccion, unico.aplicar_descuento);
     aCobrar = simple.cobrado;
     ajusteMedio = Math.round((simple.cobrado - lista) * 100) / 100;
     // Se muestra el % configurado; si hay productos sin descuento, se aclara
-    const configurado = unico.metodo === "credito" ? simple.pct : Number(cfgCobro.ajustes[unico.metodo]) || 0;
+    // (el descuento en efectivo, solo si se marcó)
+    const configurado =
+      unico.metodo === "credito" || (descuentoOpcional(unico.metodo, cfgCobro.ajustes) && !unico.aplicar_descuento)
+        ? simple.pct
+        : Number(cfgCobro.ajustes[unico.metodo]) || 0;
     const parcial = configurado < 0 && fraccion < 1;
     textoAjuste = configurado
       ? `${unico.metodo === "credito" ? "Recargo tarjeta" : nombreMedio(unico.metodo)} ${textoPct(configurado)}${
@@ -504,7 +510,13 @@ function NuevaVentaModal({ onClose, onSave, sucursal }) {
   const autocompletar = (nuevos, index) => {
     if (!pagoMixto || nuevos.length !== 2) return nuevos;
     const otro = index === 0 ? 1 : 0;
-    const { f } = factorMedio(nuevos[index].metodo, cfgCobro.ajustes, recargoPlan(nuevos[index], tarjetas), fraccion);
+    const { f } = factorMedio(
+      nuevos[index].metodo,
+      cfgCobro.ajustes,
+      recargoPlan(nuevos[index], tarjetas),
+      fraccion,
+      nuevos[index].aplicar_descuento,
+    );
     const resto = Math.max(0, lista - pesosDe(nuevos[index]) / f);
     const copia = [...nuevos];
     copia[otro] = { ...copia[otro], monto: montoDeLinea(copia[otro], resto) };
@@ -519,10 +531,11 @@ function NuevaVentaModal({ onClose, onSave, sucursal }) {
     let newPagos = [...pagos];
     const anterior = newPagos[index];
     newPagos[index] = { ...anterior, [field]: value };
-    // Al cambiar de medio se vuelve a elegir la tarjeta
+    // Al cambiar de medio se vuelve a elegir la tarjeta y el descuento opcional
     if (field === "metodo") {
       newPagos[index].tarjeta_id = "";
       newPagos[index].cuotas = 1;
+      newPagos[index].aplicar_descuento = false;
     }
     // Si se cambia entre dólares y otro medio, se conserva el valor en pesos
     if (field === "metodo" && esUSD(anterior) !== (value === "usd")) {
@@ -532,7 +545,7 @@ function NuevaVentaModal({ onClose, onSave, sucursal }) {
     setPagos(newPagos);
   };
 
-  // Con tarjeta: al elegir otra tarjeta o cuotas cambia el recargo, y el otro medio se ajusta
+  // Tarjeta, cuotas o descuento en efectivo: cambia el ajuste, y el otro medio se ajusta
   const cambiarTarjeta = (index, datos) =>
     setPagos(autocompletar(pagos.map((p, i) => (i === index ? { ...p, ...datos } : p)), index));
 
@@ -624,6 +637,7 @@ function NuevaVentaModal({ onClose, onSave, sucursal }) {
           monto: parseFloat(p.monto) || 0,
           tarjeta_id: p.tarjeta_id || null,
           cuotas: p.metodo === "credito" ? Number(p.cuotas) || 1 : null,
+          aplicar_descuento: descuentoOpcional(p.metodo, cfgCobro.ajustes) && !!p.aplicar_descuento,
         })),
         metodo_pago,
         items: carrito.map((item) => ({
@@ -1089,6 +1103,12 @@ function NuevaVentaModal({ onClose, onSave, sucursal }) {
                     tarjetas={tarjetas}
                     cobrado={pagoMixto ? pesosDe(pago) : aCobrar}
                     onChange={(datos) => cambiarTarjeta(index, datos)}
+                    className="col-span-2"
+                  />
+                  <CasillaDescuento
+                    pago={pago}
+                    ajustes={cfgCobro.ajustes}
+                    onChange={(v) => cambiarTarjeta(index, { aplicar_descuento: v })}
                     className="col-span-2"
                   />
                   {pagoMixto && mixto && (

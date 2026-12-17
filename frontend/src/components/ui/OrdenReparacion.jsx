@@ -1,19 +1,8 @@
 import { Printer } from "lucide-react";
 import { resumenPagosOrden } from "../../utils/cobro";
 import { formatCurrency, formatDateTime } from "../../utils/helpers";
+import { localDe } from "../../utils/locales";
 
-const SUCURSALES = {
-  sucursal_1: {
-    nombre: "Cellmin — General Paz",
-    direccion: "25 de Mayo 1337",
-    barrio: "General Paz",
-  },
-  sucursal_2: {
-    nombre: "Cellmin — Yofre Norte",
-    direccion: "Alsina 2202",
-    barrio: "Yofre Norte",
-  },
-};
 
 const escapar = (t) =>
   String(t ?? "")
@@ -62,7 +51,7 @@ function htmlBloqueo(equipo) {
 }
 
 function generarHTML(reparacion, cliente, tipo) {
-  const sucursal = SUCURSALES[reparacion.sucursal] || SUCURSALES.sucursal_1;
+  const sucursal = localDe(reparacion.sucursal);
   const esTecnico = tipo === "tecnico";
 
   return `
@@ -249,7 +238,7 @@ export function imprimirOrden(reparacion, cliente, copias = ["cliente", "tecnico
 export default function OrdenReparacion({ reparacion, cliente }) {
   const handlePrint = () => imprimirOrden(reparacion, cliente);
 
-  const sucursal = SUCURSALES[reparacion.sucursal] || SUCURSALES.sucursal_1;
+  const sucursal = localDe(reparacion.sucursal);
 
   return (
     <div className="space-y-4">

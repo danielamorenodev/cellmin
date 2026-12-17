@@ -38,6 +38,7 @@ import MenuAcciones from "../components/ui/MenuAcciones";
 import { useSucursales } from "../hooks/useSucursales";
 import DetalleCompra from "../components/ui/DetalleCompra";
 import SelectorProducto from "../components/ui/SelectorProducto";
+import { CLASE_RESALTADA, useResaltado } from "../hooks/useResaltado";
 import { ProductoModal } from "./Productos";
 import { categoriasService } from "../services/categorias.service";
 import CuentaProveedor from "../components/CuentaProveedor";
@@ -236,8 +237,24 @@ function NuevaCompraModal({ onClose, onSave }) {
           precio_unitario: producto.precio_costo || 0,
         }];
 
-  const agregarProducto = (producto, variante) =>
-    setForm((f) => ({ ...f, items: [...f.items, ...lineasDe(producto, variante)] }));
+  // Al elegir un producto (o escanearlo) se suma a la lista; si ya estaba, una unidad más
+  const [resaltado, resaltar] = useResaltado();
+  const agregarProducto = (producto, variante) => {
+    const nombreVar = variante?.nombre || "";
+    const i = form.items.findIndex(
+      (it) => it.producto_id === producto.id && (it.variante_nombre || "") === nombreVar && (!producto.tiene_variantes || nombreVar),
+    );
+    if (i >= 0) {
+      setForm((f) => ({
+        ...f,
+        items: f.items.map((it, j) => (j === i ? { ...it, cantidad: (Number(it.cantidad) || 0) + 1 } : it)),
+      }));
+      resaltar(i);
+    } else {
+      setForm((f) => ({ ...f, items: [...f.items, ...lineasDe(producto, variante)] }));
+      resaltar(form.items.length);
+    }
+  };
 
   // Producto recién creado: se suma a la lista y entra al ingreso (una
   // línea por variante, con su costo)
@@ -346,7 +363,7 @@ function NuevaCompraModal({ onClose, onSave }) {
 
   return (
     <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-2xl w-full max-w-4xl shadow-xl max-h-[92vh] flex flex-col">
+      <div className="bg-white rounded-2xl w-full max-w-6xl shadow-xl max-h-[92vh] flex flex-col">
         <div className="px-6 py-4 border-b border-gray-100 shrink-0">
           <h2 className="text-lg font-semibold text-gray-800">Ingreso de mercadería</h2>
           <p className="text-xs text-gray-500">Lo que se carga acá se suma al stock de la sucursal que lo recibe.</p>
@@ -416,104 +433,109 @@ function NuevaCompraModal({ onClose, onSave }) {
               </div>
             </div>
 
-            <section className="space-y-2">
-              <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-500">Productos</h3>
-              <div className="flex flex-col sm:flex-row sm:items-start gap-2">
-                <div className="flex-1 min-w-0">
-                  <SelectorProducto
-                    productos={productos}
-                    onElegir={agregarProducto}
-                    placeholder="Producto existente: buscar por nombre o escanear el código..."
-                  />
+            {/* Agregados (arriba en el celular; a la derecha en la computadora) y buscador */}
+            <div className="grid gap-5 lg:grid-cols-2 lg:items-start">
+              <section className="space-y-2 lg:col-start-2 lg:row-start-1">
+                <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-500">
+                  Productos agregados{form.items.length ? ` (${form.items.length})` : ""}
+                </h3>
+                {form.items.length === 0 ? (
+                  <p className="text-sm text-gray-500 text-center py-6 border border-dashed border-gray-300 rounded-lg">
+                    Todavía no agregaste productos: buscá uno que ya existe (o escanealo) o creá uno nuevo.
+                  </p>
+                ) : (
+                  <div className="border border-gray-200 rounded-lg overflow-x-auto">
+                    <table className="w-full text-sm">
+                      <thead className="bg-gray-50 text-xs text-gray-500">
+                        <tr>
+                          <th className="text-left font-medium px-3 py-2">Producto</th>
+                          <th className="text-right font-medium px-2 py-2 w-24">Cantidad</th>
+                          <th className="text-right font-medium px-2 py-2 w-36">Costo unitario</th>
+                          <th className="text-right font-medium px-3 py-2 w-32">Subtotal</th>
+                          <th className="w-8" />
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-gray-100">
+                        {form.items.map((item, index) => {
+                          const producto = productos.find((p) => p.id === item.producto_id);
+                          return (
+                            <tr key={index} className={`align-top ${resaltado === index ? CLASE_RESALTADA : ""}`}>
+                              <td className="px-3 py-2">
+                                <CeldaVariante
+                                  nombre={item.nombre_producto}
+                                  producto={producto}
+                                  items={form.items}
+                                  index={index}
+                                  onElegir={(v) => updateItem(index, "variante_nombre", v)}
+                                  onOtra={() => otraVariante(index)}
+                                  claseCampo={CAMPO}
+                                />
+                              </td>
+                              <td className="col-num px-2 py-2">
+                                <EspacioNombre producto={producto} />
+                                <InputNumero
+                                  value={item.cantidad}
+                                  onChange={(v) => updateItem(index, "cantidad", v)}
+                                  decimales={0}
+                                  required
+                                  aria-label="Cantidad"
+                                  className={`${CAMPO} ${ALTO_FILA} text-right`}
+                                />
+                              </td>
+                              <td className="col-num px-2 py-2">
+                                <EspacioNombre producto={producto} />
+                                <InputNumero
+                                  value={item.precio_unitario}
+                                  onChange={(v) => updateItem(index, "precio_unitario", v)}
+                                  aria-label="Costo unitario"
+                                  className={`${CAMPO} ${ALTO_FILA} text-right`}
+                                />
+                              </td>
+                              <td className="col-num px-3 py-2">
+                                <EspacioNombre producto={producto} />
+                                <div className={`${ALTO_FILA} flex items-center justify-end text-gray-700 whitespace-nowrap tabular-nums`}>
+                                  {formatCurrency((Number(item.cantidad) || 0) * (Number(item.precio_unitario) || 0))}
+                                </div>
+                              </td>
+                              <td className="pr-2 py-2">
+                                <EspacioNombre producto={producto} />
+                                <div className={`${ALTO_FILA} flex items-center justify-end`}>
+                                  <button
+                                    type="button"
+                                    onClick={() => eliminarItem(index)}
+                                    aria-label="Quitar producto"
+                                    className="p-1 text-gray-400 hover:text-red-600"
+                                  >
+                                    <X size={15} />
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </section>
+              <section className="space-y-2 lg:col-start-1 lg:row-start-1 lg:sticky lg:top-0">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-500">Buscar productos</h3>
+                  <button
+                    type="button"
+                    onClick={() => setNuevoProducto(true)}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 border border-blue-600 text-blue-700 rounded-lg text-sm hover:bg-blue-50 whitespace-nowrap"
+                  >
+                    <Plus size={15} /> Producto nuevo
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setNuevoProducto(true)}
-                  className="inline-flex items-center justify-center gap-1 px-3 py-2 border border-blue-600 text-blue-700 rounded-lg text-sm hover:bg-blue-50 whitespace-nowrap"
-                >
-                  <Plus size={15} /> Producto nuevo
-                </button>
-              </div>
-
-              {form.items.length === 0 ? (
-                <p className="text-sm text-gray-500 text-center py-6 border border-dashed border-gray-300 rounded-lg">
-                  Buscá un producto que ya existe o creá uno nuevo.
-                </p>
-              ) : (
-                <div className="border border-gray-200 rounded-lg overflow-x-auto">
-                  <table className="w-full text-sm">
-                    <thead className="bg-gray-50 text-xs text-gray-500">
-                      <tr>
-                        <th className="text-left font-medium px-3 py-2">Producto</th>
-                        <th className="text-right font-medium px-2 py-2 w-24">Cantidad</th>
-                        <th className="text-right font-medium px-2 py-2 w-36">Costo unitario</th>
-                        <th className="text-right font-medium px-3 py-2 w-32">Subtotal</th>
-                        <th className="w-8" />
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-gray-100">
-                      {form.items.map((item, index) => {
-                        const producto = productos.find((p) => p.id === item.producto_id);
-                        return (
-                          <tr key={index} className="align-top">
-                            <td className="px-3 py-2">
-                              <CeldaVariante
-                                nombre={item.nombre_producto}
-                                producto={producto}
-                                items={form.items}
-                                index={index}
-                                onElegir={(v) => updateItem(index, "variante_nombre", v)}
-                                onOtra={() => otraVariante(index)}
-                                claseCampo={CAMPO}
-                              />
-                            </td>
-                            <td className="col-num px-2 py-2">
-                              <EspacioNombre producto={producto} />
-                              <InputNumero
-                                value={item.cantidad}
-                                onChange={(v) => updateItem(index, "cantidad", v)}
-                                decimales={0}
-                                required
-                                aria-label="Cantidad"
-                                className={`${CAMPO} ${ALTO_FILA} text-right`}
-                              />
-                            </td>
-                            <td className="col-num px-2 py-2">
-                              <EspacioNombre producto={producto} />
-                              <InputNumero
-                                value={item.precio_unitario}
-                                onChange={(v) => updateItem(index, "precio_unitario", v)}
-                                aria-label="Costo unitario"
-                                className={`${CAMPO} ${ALTO_FILA} text-right`}
-                              />
-                            </td>
-                            <td className="col-num px-3 py-2">
-                              <EspacioNombre producto={producto} />
-                              <div className={`${ALTO_FILA} flex items-center justify-end text-gray-700 whitespace-nowrap tabular-nums`}>
-                                {formatCurrency((Number(item.cantidad) || 0) * (Number(item.precio_unitario) || 0))}
-                              </div>
-                            </td>
-                            <td className="pr-2 py-2">
-                              <EspacioNombre producto={producto} />
-                              <div className={`${ALTO_FILA} flex items-center justify-end`}>
-                                <button
-                                  type="button"
-                                  onClick={() => eliminarItem(index)}
-                                  aria-label="Quitar producto"
-                                  className="p-1 text-gray-400 hover:text-red-600"
-                                >
-                                  <X size={15} />
-                                </button>
-                              </div>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </section>
+                <SelectorProducto
+                  productos={productos}
+                  onElegir={agregarProducto}
+                  placeholder="Producto existente: buscar por nombre o escanear el código..."
+                />
+              </section>
+            </div>
 
             <section className="space-y-2">
               <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-500">Pago al proveedor</h3>

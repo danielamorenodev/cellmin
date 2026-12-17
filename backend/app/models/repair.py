@@ -23,6 +23,7 @@ class Sena(BaseModel):
     metodo: str  # efectivo, transferencia, debito, credito, usd
     tarjeta_id: Optional[str] = None
     cuotas: Optional[int] = None
+    aplicar_descuento: bool = False  # en efectivo: el descuento es opcional
 
 class TipoReparacionItem(BaseModel):
     tipo_id: str
@@ -36,6 +37,7 @@ class Pago(BaseModel):
     # Con débito o crédito: tarjeta elegida y, en crédito, cantidad de cuotas
     tarjeta_id: Optional[str] = None
     cuotas: Optional[int] = None
+    aplicar_descuento: bool = False  # en efectivo: el descuento es opcional
 
 class RepairCreate(BaseModel):
     cliente_id: str

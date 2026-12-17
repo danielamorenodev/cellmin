@@ -150,7 +150,7 @@ async def calcular_cobro(db, sale, items_finales, previos=None):
     filas = []
     for e in entradas:
         tarjeta = await datos_tarjeta(db, e.metodo, e.tarjeta_id, e.cuotas, 0)
-        f, pct = factor_medio(e.metodo, ajustes, tarjeta.get("recargo_pct", 0), fraccion)
+        f, pct = factor_medio(e.metodo, ajustes, tarjeta.get("recargo_pct", 0), fraccion, e.aplicar_descuento)
         filas.append({"metodo": e.metodo, "entrada": e.monto, "tarjeta": tarjeta, "f": f, "pct": pct})
 
     vuelto = 0.0

@@ -102,6 +102,9 @@ export const GUIAS = [
         ]
       },
       {
+        "texto": "**Al editar un producto el stock no se cambia** (tampoco el de sus variantes, aunque les cambies el nombre): se ve como **Stock actual**, bloqueado. Se modifica con un **Ajuste de stock**, un ingreso de mercadería, un remito o una venta, así queda registrado quién lo cambió. Una variante nueva que agregues al editar sí entra con su stock inicial."
+      },
+      {
         "texto": "Las categorías se administran en **Inventario → Categorías**. Son una lista simple (sin categorías dentro de otras), y en los listados se puede filtrar por una o varias a la vez."
       }
     ]
@@ -120,7 +123,7 @@ export const GUIAS = [
         "pasos": [
           "En **Inventario → Ingresos de mercadería**, presioná **Nuevo ingreso** (también está el botón **Ingreso de mercadería** en Productos y stock).",
           "Elegí el proveedor, la sucursal que recibe y el número del remito o la factura del proveedor. Si el proveedor no existe, crealo ahí mismo con **+ Nuevo proveedor** (el CUIT lleva 11 números, por ejemplo 20-12345678-6, y el sistema controla que sea válido).",
-          "Buscá cada producto por nombre o **escaneá su código de barras** (la lista muestra 4 por página, con el stock de cada sucursal) y tocalo para agregarlo. Si es un producto que todavía no existe, presioná **Producto nuevo**, cargalo y vuelve solo al ingreso (su stock entra con este ingreso).",
+          "Buscá cada producto por nombre o **escaneá su código de barras** (la lista muestra 4 por página, con el stock de cada sucursal) y tocalo para agregarlo: aparece a la derecha, en **Productos agregados** (en el celular, arriba del buscador), resaltado un momento; si ya estaba, se le suma una unidad. Si es un producto que todavía no existe, presioná **Producto nuevo**, cargalo y vuelve solo al ingreso (su stock entra con este ingreso).",
           "Si el producto tiene variantes, tocalo y elegí la variante en la lista (si escaneás el código de una variante, se agrega con esa variante); también se puede cambiar en la línea. Para cargar **más de una variante del mismo producto** (por ejemplo, la funda en negro y en azul), presioná **+ Otra variante** debajo: se agrega otra línea del mismo producto para elegir la otra variante.",
           "Completá cantidad y costo de cada línea y presioná **Registrar ingreso**. El sistema pregunta si estás seguro y muestra las unidades, el total y, si corresponde, lo que queda debiendo. El aviso confirma cuántas unidades se sumaron y en qué sucursal."
         ]
@@ -182,7 +185,7 @@ export const GUIAS = [
         "pasos": [
           "En **Inventario → Remitos**, presioná **Nuevo remito**.",
           "Elegí qué sucursal envía: la otra queda como la que recibe.",
-          "Buscá los productos por nombre o **escaneá el código de barras** (4 por página, con el stock de la sucursal que envía; en los productos con variantes, tocalo y elegí la variante) y cargá cuánto se envía (con **+ Otra variante** mandás varias variantes del mismo producto). Al lado ves el stock de la sucursal que envía; si no alcanza, se marca en rojo y no deja registrar.",
+          "Buscá los productos por nombre o **escaneá el código de barras** (4 por página, con el stock de la sucursal que envía; en los productos con variantes, tocalo y elegí la variante). Cada uno aparece a la derecha, en **Productos agregados** (en el celular, arriba del buscador); si ya estaba, se le suma una unidad. Cargá cuánto se envía (con **+ Otra variante** mandás varias variantes del mismo producto). Al lado ves el stock de la sucursal que envía; si no alcanza, se marca en rojo y no deja registrar.",
           "Presioná **Registrar remito**. La mercadería se descuenta de una sucursal y se suma en la otra, y queda un comprobante numerado (R-0001) para imprimir y mandar con la mercadería."
         ]
       }
@@ -201,7 +204,7 @@ export const GUIAS = [
       {
         "pasos": [
           "En **Inventario → Movimientos**, presioná **Ajuste de stock**.",
-          "Elegí la sucursal y buscá el producto por nombre o **escaneá su código de barras** (la lista muestra 4 por página, con el stock de cada uno). Si tiene variantes, tocá el producto y elegí la variante; si escaneás el código de una variante, queda elegida directamente.",
+          "Elegí la sucursal y buscá el producto por nombre o **escaneá su código de barras** (la lista muestra 4 por página, con el stock de cada uno). El elegido se ve a la derecha, arriba de los datos del movimiento (en el celular, arriba del buscador). Si tiene variantes, tocá el producto y elegí la variante; si escaneás el código de una variante, queda elegida directamente.",
           "Elegí el tipo: entrada, salida o ajuste. Un ajuste reemplaza la cantidad actual por la que cargues.",
           "Elegí el motivo (por ejemplo, “Conteo de inventario”) y confirmá. En la misma pantalla está el historial de todos los movimientos: ingresos, ventas, remitos y ajustes."
         ]
@@ -244,8 +247,8 @@ export const GUIAS = [
           "Si vendés un celular, debajo aparece el campo **IMEI**: escanealo de la caja o del equipo, o escribí los 15 números (en el celular se ve marcando *#06#). Si llevás dos unidades, aparece un campo por cada una. El campo se pone verde cuando el IMEI es válido; sin todos los IMEI no se puede confirmar la venta.",
           "En **Cliente**, buscalo por nombre, teléfono o DNI (o dejá **Consumidor final**). Si no está cargado, crealo sin salir de la venta con **+ Nuevo cliente** o, en el buscador, con **Crear cliente «…»** (se completa con lo que escribiste); queda elegido en la venta. Si el cliente tiene **saldo a favor**, el sistema pregunta si lo usa: se resta del total.",
           "En **Vendió**, dejá tu nombre o elegí el vendedor que atendió al cliente.",
-          "Elegí el medio de pago: efectivo, transferencia, débito, crédito o **dólares**. El **descuento o recargo de cada medio se aplica solo** (lo configura el administrador): abajo ves el **precio de lista**, el descuento o recargo y el **total a cobrar** (redondeado). Con débito o crédito elegí la tarjeta y, en crédito, las cuotas: si el plan tiene recargo, se suma y se muestra cuánto se cobra en la tarjeta y el valor de cada cuota. Los productos en oferta (marcados «No aplica descuento por medio de pago») no llevan descuento.",
-          "Si el cliente paga con varios medios, marcá **Pago mixto** y cargá **lo que paga con cada uno**: cada medio aplica su descuento solo sobre la parte que cubre (debajo de cada uno dice cuánto del precio de lista cubre). Por ejemplo, lista $ 100.000 con efectivo −10 % y transferencia −5 %: si entrega $ 45.000 en efectivo, eso cubre $ 50.000, y el sistema completa la transferencia con $ 47.500 (total $ 92.500). Con dos medios, al cambiar uno el otro se completa solo; con **Agregar otro medio de pago** sumás más. Efectivo y dólares se cargan una sola vez; tarjetas y transferencias se pueden repetir.",
+          "Elegí el medio de pago: efectivo, transferencia, débito, crédito o **dólares**. El **descuento o recargo de cada medio se aplica solo** (lo configura el administrador), salvo el **descuento en efectivo, que es opcional**: al elegir efectivo aparece la casilla **Aplicar descuento en efectivo**, que arranca desmarcada; marcala solo si corresponde. Abajo ves el **precio de lista**, el descuento o recargo y el **total a cobrar** (redondeado). Con débito o crédito elegí la tarjeta y, en crédito, las cuotas: si el plan tiene recargo, se suma y se muestra cuánto se cobra en la tarjeta y el valor de cada cuota. Los productos en oferta (marcados «No aplica descuento por medio de pago») no llevan descuento.",
+          "Si el cliente paga con varios medios, marcá **Pago mixto** y cargá **lo que paga con cada uno**: cada medio aplica su descuento solo sobre la parte que cubre (debajo de cada uno dice cuánto del precio de lista cubre). En el efectivo, la casilla **Aplicar descuento en efectivo** también se marca en cada pago. Por ejemplo, lista $ 100.000 con efectivo −10 % (marcado) y transferencia −5 %: si entrega $ 45.000 en efectivo, eso cubre $ 50.000, y el sistema completa la transferencia con $ 47.500 (total $ 92.500). Con dos medios, al cambiar uno el otro se completa solo; con **Agregar otro medio de pago** sumás más. Efectivo y dólares se cargan una sola vez; tarjetas y transferencias se pueden repetir.",
           "Si paga en efectivo o en dólares, ingresá lo que entrega: el sistema calcula el vuelto, siempre en pesos.",
           "Si el sistema tiene configurado el email, podés marcar **Enviar el ticket por email al cliente**: se manda solo al registrar la venta.",
           "Presioná **Confirmar venta**. El sistema pregunta si estás seguro y muestra el total, las unidades y el cliente: presioná **Sí, registrar la venta** (o **No, volver** para seguir editando).",
@@ -322,7 +325,7 @@ export const GUIAS = [
       {
         "pasos": [
           "En **Reparaciones**, buscá la orden por número, cliente o IMEI.",
-          "Abrí sus acciones y elegí **Cobrar**: el saldo es el presupuesto menos lo que ya cubrió la seña. Como en las ventas, **cada medio aplica su descuento o recargo**: el monto arranca en lo que hay que cobrar con ese medio para saldar la orden (por ejemplo, saldo $ 20.000 en efectivo −10 %: $ 18.000) y debajo dice cuánto del saldo cubre. Se puede cobrar en pesos, en dólares, con tarjeta (eligiendo cuál y las cuotas) o con varios medios. **También se puede cobrar una parte**: cambiá el monto y el sistema confirma el pago parcial con lo que se cobra y el saldo que queda.",
+          "Abrí sus acciones y elegí **Cobrar**: el saldo es el presupuesto menos lo que ya cubrió la seña. Como en las ventas, **cada medio aplica su descuento o recargo** (el de efectivo, solo si marcás **Aplicar descuento en efectivo**): el monto arranca en lo que hay que cobrar con ese medio para saldar la orden (por ejemplo, saldo $ 20.000 en efectivo con el −10 % marcado: $ 18.000) y debajo dice cuánto del saldo cubre. Se puede cobrar en pesos, en dólares, con tarjeta (eligiendo cuál y las cuotas) o con varios medios. **También se puede cobrar una parte**: cambiá el monto y el sistema confirma el pago parcial con lo que se cobra y el saldo que queda.",
           "En las acciones, elegí **Pasar a Entregada** y confirmá con **Sí, entregar** (si queda saldo, el sistema lo avisa). El código de desbloqueo se borra al entregar. El sistema registra la fecha y calcula el vencimiento de la garantía."
         ]
       }
@@ -383,7 +386,7 @@ export const GUIAS = [
       },
       {
         "pasos": [
-          "**Contado:** efectivo, transferencia, débito y **dólares en billete** (en US$), con el descuento o recargo de cada uno (lo indica arriba de cada columna) y el mismo redondeo que al cobrar. Los productos marcados **Sin descuento** muestran el precio de lista.",
+          "**Contado:** efectivo (con su descuento, si se aplica al cobrar), transferencia, débito y **dólares en billete** (en US$), con el descuento o recargo de cada uno (lo indica arriba de cada columna) y el mismo redondeo que al cobrar. Los productos marcados **Sin descuento** muestran el precio de lista.",
           "**Crédito:** elegí la tarjeta en **Crédito con** y ves cada plan: el valor de la cuota (por ejemplo, 3 × $ 12.000) y el total.",
           "Buscá por nombre o código de barras (se puede escanear), filtrá por categoría o marcá **Solo con stock**. Si las variantes de un producto tienen precios distintos, aparece una fila por variante.",
           "Los productos con precio en dólares tienen la marca **US$**. Con **Pesos / Dólares** cambiás la moneda: en dólares se ven esos productos con todos sus precios calculados en dólares.",
@@ -457,7 +460,7 @@ export const GUIAS = [
           "Buscá la marca y el modelo en sus barras. Si no están, aparece **Crear «…»** para agregarlos en el momento (el modelo se habilita después de elegir la marca). Cargá el IMEI (15 números; se ve marcando *#06#; si no se puede ver, dejalo vacío) y la falla que cuenta el cliente.",
           "Si el equipo tiene bloqueo, indicá el tipo (patrón, PIN o contraseña). Si es un patrón, dibujalo en la cuadrícula.",
           "Si sabés qué reparación necesita, elegí uno o más tipos: el presupuesto se calcula solo. Si el tipo no existe, tocá **+ Nuevo tipo de reparación** (o escribilo en el buscador y presioná **Crear tipo de reparación «…»**): cargá el nombre y el precio y presioná **Crear y elegir** (queda guardado para las próximas órdenes). Si no sabés todavía qué tiene, dejalo vacío y la orden queda “En diagnóstico”.",
-          "Revisá los días de garantía (90 por defecto). Si el cliente deja seña, marcá **Cobrar seña ahora** e ingresá lo que paga: con el descuento de su medio, la seña cubre algo más del total (por ejemplo, $ 9.000 en efectivo −10 % cubren $ 10.000), y el resumen muestra el saldo que queda.",
+          "Revisá los días de garantía (90 por defecto). Si el cliente deja seña, marcá **Cobrar seña ahora** e ingresá lo que paga: con el descuento de su medio, la seña cubre algo más del total (por ejemplo, $ 9.000 en efectivo, con **Aplicar descuento en efectivo** marcado y −10 %, cubren $ 10.000), y el resumen muestra el saldo que queda.",
           "Si querés mandarle la orden al cliente, marcá **Enviar la orden por WhatsApp al cliente** (y, si está configurado, **Enviar la orden por email**).",
           "Guardá. Se imprime la orden: con WhatsApp, la copia del cliente va por mensaje y **siempre se imprime la copia del técnico**. Se abre WhatsApp con el número del cliente y el mensaje listo: solo falta tocar enviar."
         ]
@@ -620,7 +623,7 @@ export const GUIAS = [
         "pasos": [
           "En **Configuración → Medios de pago**, arriba, elegí el **Redondeo** de lo que se cobra con descuento o recargo (a los $ 10, $ 100 o $ 1.000 más cercanos, o sin redondeo) y presioná **Guardar**. Solo en pesos: los dólares van con centavos.",
           "Debajo está el listado de **Descuentos y recargos por medio de pago**: efectivo, transferencia, débito y dólares (billete), con su ajuste y un ejemplo. Para cambiar uno, en sus acciones (⋮) elegí **Editar**, indicá **Descuento**, **Recargo** o **Sin ajuste** y el %, y presioná **Guardar**.",
-          "Desde ese momento se aplican solos al cobrar **ventas, cambios y reparaciones** (en un pago mixto, cada medio sobre la parte que paga) y la **Lista de precios** se actualiza. El crédito usa el recargo de cada plan de cuotas de las tarjetas.",
+          "Desde ese momento se aplican al cobrar **ventas, cambios y reparaciones**. El **descuento en efectivo es opcional**: al cobrar en efectivo aparece la casilla **Aplicar descuento en efectivo** (desmarcada) y solo se aplica si se marca; los demás descuentos y los recargos se aplican solos (en un pago mixto, cada medio sobre la parte que paga) y la **Lista de precios** se actualiza. El crédito usa el recargo de cada plan de cuotas de las tarjetas.",
           "Si un producto no lleva descuento (por ejemplo, está en oferta), en su ficha marcá **No aplica descuento por medio de pago**: se cobra a precio de lista con cualquier medio (los recargos sí se aplican).",
           "Cada cambio queda en el Registro de actividad (quién, cuándo y de cuánto a cuánto)."
         ]

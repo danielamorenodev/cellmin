@@ -1,5 +1,6 @@
 import toast from "react-hot-toast";
 import { formatCurrency, formatDateTime, formatUSD } from "./helpers";
+import { localDe } from "./locales";
 
 export const METODOS_DEVOLUCION = [
   { value: "efectivo", label: "Efectivo" },
@@ -181,11 +182,6 @@ export function estadoVenta(venta) {
   };
 }
 
-// Datos de cada local para el comprobante (los mismos del ticket)
-const LOCALES = {
-  sucursal_1: ["Cellmin — General Paz", "25 de Mayo 1337"],
-  sucursal_2: ["Cellmin — Yofre Norte", "Alsina 2202"],
-};
 const escapar = (t) =>
   String(t ?? "")
     .replace(/&/g, "&amp;")
@@ -197,7 +193,7 @@ const escapar = (t) =>
 // Comprobante de devolución (ticket de 80 mm, como el de la venta)
 export function imprimirDevolucion(venta, devolucion, cliente) {
   const esCambio = devolucion.tipo === "cambio";
-  const [local, direccion] = LOCALES[venta.sucursal] || LOCALES.sucursal_1;
+  const { nombre: local, direccion } = localDe(venta.sucursal);
   const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esCambio ? "Cambio" : "Devolución"} ${escapar(devolucion.numero)}</title>
   <style>*{margin:0;padding:0;box-sizing:border-box}body{font-family:monospace;font-size:12px;width:80mm;padding:8px}
   .c{text-align:center}.b{font-weight:bold}.g{font-size:16px}.s{font-size:11px}.d{border-top:1px dashed #000;margin:6px 0}

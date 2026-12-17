@@ -21,12 +21,21 @@ import {
   repartoSugerido,
   textoPagos,
 } from "../../utils/devoluciones";
-import { cobroSimple, fraccionConDescuento, recargoPlan, redondear, textoPct, useConfigCobro } from "../../utils/cobro";
+import {
+  cobroSimple,
+  descuentoOpcional,
+  fraccionConDescuento,
+  recargoPlan,
+  redondear,
+  textoPct,
+  useConfigCobro,
+} from "../../utils/cobro";
 import { ElegirDevueltos } from "./DevolucionVenta";
 import SelectorProducto from "./SelectorProducto";
 import SelectorCliente from "./SelectorCliente";
 import NuevoClienteModal from "./NuevoClienteModal";
 import CamposTarjeta from "./CamposTarjeta";
+import CasillaDescuento from "./CasillaDescuento";
 import InputNumero from "./InputNumero";
 import { confirmar } from "../../utils/confirmar";
 import { ventasService } from "../../services/ventas.service";
@@ -128,7 +137,7 @@ export default function CambioModal({ venta, cliente, onClose, onHecho }) {
   const sobrante = masBarato ? redondear(credito - aplicado) : 0;
   const objetivo = masCaro ? redondear(listaNuevo - listaEntregado) : 0;
   const esUSD = pago.metodo === "usd";
-  const cobro = cobroSimple(objetivo, pago.metodo, cfg, recargoPlan(pago, tarjetas), fraccion);
+  const cobro = cobroSimple(objetivo, pago.metodo, cfg, recargoPlan(pago, tarjetas), fraccion, pago.aplicar_descuento);
   const aPagar = masCaro ? cobro.cobrado : 0;
   const total = redondear(aplicado + aPagar);
   // En dólares: los recibidos (por defecto, lo justo) y el vuelto en pesos
@@ -202,6 +211,7 @@ export default function CambioModal({ venta, cliente, onClose, onHecho }) {
                 monto: esUSD ? usdRecibidos : 0,
                 tarjeta_id: pago.tarjeta_id || null,
                 cuotas: pago.metodo === "credito" ? Number(pago.cuotas) || 1 : null,
+                aplicar_descuento: descuentoOpcional(pago.metodo, cfg.ajustes) && !!pago.aplicar_descuento,
               },
             ]
           : null,
@@ -383,6 +393,12 @@ export default function CambioModal({ venta, cliente, onClose, onHecho }) {
                     tarjetas={tarjetas}
                     cobrado={aPagar}
                     onChange={(datos) => setPago({ ...pago, ...datos })}
+                    className="col-span-2"
+                  />
+                  <CasillaDescuento
+                    pago={pago}
+                    ajustes={cfg.ajustes}
+                    onChange={(v) => setPago({ ...pago, aplicar_descuento: v })}
                     className="col-span-2"
                   />
                 </div>

@@ -5,6 +5,7 @@ import { confirmar } from "../utils/confirmar";
 import { remitosService } from "../services/remitos.service";
 import { productosService } from "../services/productos.service";
 import SelectorProducto from "../components/ui/SelectorProducto";
+import { CLASE_RESALTADA, useResaltado } from "../hooks/useResaltado";
 import CeldaVariante, { EspacioNombre } from "../components/ui/CeldaVariante";
 import { ALTO_FILA, agregarOtraVariante } from "../utils/variantes";
 import InputNumero from "../components/ui/InputNumero";
@@ -52,8 +53,19 @@ function NuevoRemitoModal({ onClose, onSave }) {
     return stockEn(p, origen);
   };
 
-  const agregar = (p, v) =>
-    setItems((l) => [...l, { producto_id: p.id, nombre: p.nombre, variante_nombre: v?.nombre || "", cantidad: 1 }]);
+  // Al elegir un producto (o escanearlo) se suma a la lista; si ya estaba, una unidad más
+  const [resaltado, resaltar] = useResaltado();
+  const agregar = (p, v) => {
+    const variante = v?.nombre || "";
+    const i = items.findIndex((it) => it.producto_id === p.id && it.variante_nombre === variante);
+    if (i >= 0) {
+      setItems((l) => l.map((it, j) => (j === i ? { ...it, cantidad: (Number(it.cantidad) || 0) + 1 } : it)));
+      resaltar(i);
+    } else {
+      setItems((l) => [...l, { producto_id: p.id, nombre: p.nombre, variante_nombre: variante, cantidad: 1 }]);
+      resaltar(items.length);
+    }
+  };
   // Suma otra fila del mismo producto para enviar otra variante
   const otraVariante = (i) =>
     setItems((l) =>
@@ -114,7 +126,7 @@ function NuevoRemitoModal({ onClose, onSave }) {
 
   return (
     <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-2xl w-full max-w-3xl shadow-xl max-h-[92vh] flex flex-col">
+      <div className="bg-white rounded-2xl w-full max-w-6xl shadow-xl max-h-[92vh] flex flex-col">
         <div className="px-6 py-4 border-b border-gray-100 shrink-0">
           <h2 className="text-lg font-semibold text-gray-800">Nuevo remito entre sucursales</h2>
           <p className="text-xs text-gray-500">
@@ -148,90 +160,98 @@ function NuevoRemitoModal({ onClose, onSave }) {
               </div>
             </div>
 
-            <section className="space-y-2">
-              <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-500">Productos</h3>
-              <SelectorProducto productos={productos} sucursal={origen} onElegir={agregar} />
-              {items.length === 0 ? (
-                <p className="text-sm text-gray-500 text-center py-6 border border-dashed border-gray-300 rounded-lg">
-                  Buscá los productos que se envían.
-                </p>
-              ) : (
-                <div className="border border-gray-200 rounded-lg overflow-x-auto">
-                  <table className="w-full text-sm">
-                    <thead className="bg-gray-50 text-xs text-gray-500">
-                      <tr>
-                        <th className="text-left font-medium px-3 py-2">Producto</th>
-                        <th className="text-right font-medium px-2 py-2 w-32">
-                          Stock en {nombreSucursal(origen).replace("Sucursal ", "S")}
-                        </th>
-                        <th className="text-right font-medium px-2 py-2 w-28">Envía</th>
-                        <th className="w-8" />
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-gray-100">
-                      {items.map((it, i) => {
-                        const p = productos.find((x) => x.id === it.producto_id);
-                        const d = disponible(it);
-                        const pasa = d !== null && Number(it.cantidad) > d;
-                        return (
-                          <tr key={i} className="align-top">
-                            <td className="px-3 py-2">
-                              <CeldaVariante
-                                nombre={it.nombre}
-                                producto={p}
-                                items={items}
-                                index={i}
-                                onElegir={(v) => cambiar(i, "variante_nombre", v)}
-                                onOtra={() => otraVariante(i)}
-                                etiqueta={(v) => `${v.nombre} (stock ${stockEn(v, origen)})`}
-                                claseCampo={CAMPO}
-                              />
-                            </td>
-                            <td className="col-num px-2 py-2">
-                              <EspacioNombre producto={p} />
-                              <div
-                                className={`${ALTO_FILA} flex items-center justify-end tabular-nums ${pasa ? "text-red-600 font-semibold" : "text-gray-600"}`}
-                              >
-                                {d ?? "—"}
-                              </div>
-                            </td>
-                            <td className="col-num px-2 py-2">
-                              <EspacioNombre producto={p} />
-                              <InputNumero
-                                value={it.cantidad}
-                                onChange={(v) => cambiar(i, "cantidad", v)}
-                                decimales={0}
-                                required
-                                aria-label="Cantidad que se envía"
-                                className={`${CAMPO} ${ALTO_FILA} text-right ${pasa ? "border-red-400" : ""}`}
-                              />
-                            </td>
-                            <td className="pr-2 py-2">
-                              <EspacioNombre producto={p} />
-                              <div className={`${ALTO_FILA} flex items-center justify-end`}>
-                                <button
-                                  type="button"
-                                  onClick={() => setItems(items.filter((_, j) => j !== i))}
-                                  aria-label="Quitar producto"
-                                  className="p-1 text-gray-400 hover:text-red-600"
+            {/* Agregados (arriba en el celular; a la derecha en la computadora) y buscador */}
+            <div className="grid gap-5 lg:grid-cols-2 lg:items-start">
+              <section className="space-y-2 lg:col-start-2 lg:row-start-1">
+                <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-500">
+                  Productos agregados{items.length ? ` (${items.length})` : ""}
+                </h3>
+                {items.length === 0 ? (
+                  <p className="text-sm text-gray-500 text-center py-6 border border-dashed border-gray-300 rounded-lg">
+                    Todavía no agregaste productos: buscalos o escanealos.
+                  </p>
+                ) : (
+                  <div className="border border-gray-200 rounded-lg overflow-x-auto">
+                    <table className="w-full text-sm">
+                      <thead className="bg-gray-50 text-xs text-gray-500">
+                        <tr>
+                          <th className="text-left font-medium px-3 py-2">Producto</th>
+                          <th className="text-right font-medium px-2 py-2 w-32">
+                            Stock en {nombreSucursal(origen).replace("Sucursal ", "S")}
+                          </th>
+                          <th className="text-right font-medium px-2 py-2 w-28">Envía</th>
+                          <th className="w-8" />
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-gray-100">
+                        {items.map((it, i) => {
+                          const p = productos.find((x) => x.id === it.producto_id);
+                          const d = disponible(it);
+                          const pasa = d !== null && Number(it.cantidad) > d;
+                          return (
+                            <tr key={i} className={`align-top ${resaltado === i ? CLASE_RESALTADA : ""}`}>
+                              <td className="px-3 py-2">
+                                <CeldaVariante
+                                  nombre={it.nombre}
+                                  producto={p}
+                                  items={items}
+                                  index={i}
+                                  onElegir={(v) => cambiar(i, "variante_nombre", v)}
+                                  onOtra={() => otraVariante(i)}
+                                  etiqueta={(v) => `${v.nombre} (stock ${stockEn(v, origen)})`}
+                                  claseCampo={CAMPO}
+                                />
+                              </td>
+                              <td className="col-num px-2 py-2">
+                                <EspacioNombre producto={p} />
+                                <div
+                                  className={`${ALTO_FILA} flex items-center justify-end tabular-nums ${pasa ? "text-red-600 font-semibold" : "text-gray-600"}`}
                                 >
-                                  <X size={15} />
-                                </button>
-                              </div>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-              {excede && (
-                <p className="text-xs text-red-600">
-                  Hay cantidades mayores al stock de {nombreSucursal(origen)}.
-                </p>
-              )}
-            </section>
+                                  {d ?? "—"}
+                                </div>
+                              </td>
+                              <td className="col-num px-2 py-2">
+                                <EspacioNombre producto={p} />
+                                <InputNumero
+                                  value={it.cantidad}
+                                  onChange={(v) => cambiar(i, "cantidad", v)}
+                                  decimales={0}
+                                  required
+                                  aria-label="Cantidad que se envía"
+                                  className={`${CAMPO} ${ALTO_FILA} text-right ${pasa ? "border-red-400" : ""}`}
+                                />
+                              </td>
+                              <td className="pr-2 py-2">
+                                <EspacioNombre producto={p} />
+                                <div className={`${ALTO_FILA} flex items-center justify-end`}>
+                                  <button
+                                    type="button"
+                                    onClick={() => setItems(items.filter((_, j) => j !== i))}
+                                    aria-label="Quitar producto"
+                                    className="p-1 text-gray-400 hover:text-red-600"
+                                  >
+                                    <X size={15} />
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+                {excede && (
+                  <p className="text-xs text-red-600">
+                    Hay cantidades mayores al stock de {nombreSucursal(origen)}.
+                  </p>
+                )}
+              </section>
+              <section className="space-y-2 lg:col-start-1 lg:row-start-1 lg:sticky lg:top-0">
+                <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-500">Buscar productos</h3>
+                <SelectorProducto productos={productos} sucursal={origen} onElegir={agregar} />
+              </section>
+            </div>
 
             <div>
               <label htmlFor="rem-notas" className={ETIQUETA}>Notas</label>

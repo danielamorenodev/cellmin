@@ -18,6 +18,8 @@ class PagoVenta(BaseModel):
     # Con débito o crédito: tarjeta elegida y, en crédito, cantidad de cuotas
     tarjeta_id: Optional[str] = None
     cuotas: Optional[int] = None
+    # En efectivo: si se aplica el descuento configurado (es opcional)
+    aplicar_descuento: bool = False
 
 class SaleCreate(BaseModel):
     cliente_id: Optional[str] = None

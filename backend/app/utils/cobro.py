@@ -10,6 +10,10 @@ Los productos marcados "no aplica descuento por medio de pago" no llevan
 descuento (sí recargos): en una venta con productos de los dos tipos, el
 descuento de cada medio se aplica en proporción a la parte que sí aplica.
 
+El descuento en efectivo es opcional: se aplica solo si quien cobra marca
+"Aplicar descuento" en ese pago (los demás descuentos y los recargos se
+aplican siempre).
+
 Cuando hay un ajuste, lo cobrado en pesos se redondea (por ejemplo, a los
 $10 más cercanos). Por eso al cobrar se acepta una diferencia de hasta medio
 redondeo con lo que se esperaba."""
@@ -21,6 +25,8 @@ DOC_ID = "ajustes_medios_pago"
 MEDIOS_AJUSTE = ("efectivo", "transferencia", "debito", USD)
 REDONDEOS = (0, 10, 100, 1000)
 REDONDEO_INICIAL = 10
+# Medios cuyo descuento se aplica solo si se pide en el pago
+DESCUENTO_OPCIONAL = ("efectivo",)
 
 
 async def config_cobro(db) -> dict:
@@ -33,12 +39,16 @@ async def config_cobro(db) -> dict:
     }
 
 
-def factor_medio(metodo: str, ajustes: dict, recargo_plan: float = 0.0, fraccion_descuento: float = 1.0):
-    """(factor, % aplicado) de un medio sobre el precio de lista."""
+def factor_medio(metodo: str, ajustes: dict, recargo_plan: float = 0.0, fraccion_descuento: float = 1.0,
+                 aplicar_descuento: bool = False):
+    """(factor, % aplicado) de un medio sobre el precio de lista.
+    "aplicar_descuento": si se pidió el descuento opcional (efectivo)."""
     if metodo == "credito":
         pct = float(recargo_plan or 0)
     else:
         pct = float(ajustes.get(metodo, 0) or 0)
+        if pct < 0 and metodo in DESCUENTO_OPCIONAL and not aplicar_descuento:
+            pct = 0.0
         if pct < 0:
             pct *= fraccion_descuento
     return 1 + pct / 100, round(pct, 4)
