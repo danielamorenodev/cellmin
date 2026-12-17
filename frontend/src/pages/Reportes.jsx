@@ -33,6 +33,15 @@ import ReporteProductos from "../components/reportes/ReporteProductos";
 import Paginacion from "../components/ui/Paginacion";
 import { useTabla } from "../hooks/useTabla";
 
+const NOMBRE_METODO = {
+  efectivo: "Efectivo",
+  transferencia: "Transferencia",
+  debito: "Débito",
+  credito: "Crédito",
+  usd: "Dólares",
+  saldo: "Saldo a favor",
+  mixto: "Mixto (anteriores)",
+};
 const COLORES = [
   "#3b82f6",
   "#10b981",
@@ -333,31 +342,55 @@ export default function Reportes() {
                     <h3 className="font-semibold text-gray-700 mb-4">
                       Por método de pago
                     </h3>
-                    <ResponsiveContainer width="100%" height={200}>
-                      <PieChart>
-                        <Pie
-                          data={ventasData.por_metodo
-                            .filter((m) => m.total > 0.005)
-                            .map((m) => ({
-                              ...m,
-                              metodo: { efectivo: "Efectivo", transferencia: "Transferencia", debito: "Débito", credito: "Crédito", usd: "Dólares", saldo: "Saldo a favor", mixto: "Mixto (anteriores)" }[m.metodo] || m.metodo,
-                            }))}
-                          dataKey="total"
-                          nameKey="metodo"
-                          cx="50%"
-                          cy="50%"
-                          outerRadius={80}
-                          label={({ metodo, percent }) =>
-                            `${metodo} ${(percent * 100).toFixed(0)}%`
-                          }
-                        >
-                          {ventasData.por_metodo.filter((m) => m.total > 0.005).map((_, i) => (
-                            <Cell key={i} fill={COLORES[i % COLORES.length]} />
-                          ))}
-                        </Pie>
-                        <Tooltip formatter={(v) => formatCurrency(v)} />
-                      </PieChart>
-                    </ResponsiveContainer>
+                    {(() => {
+                      // Torta sin etiquetas afuera (se cortaban): al lado, cada medio con su % y monto
+                      const datos = ventasData.por_metodo
+                        .filter((m) => m.total > 0.005)
+                        .sort((a, b) => b.total - a.total)
+                        .map((m, i) => ({
+                          ...m,
+                          color: COLORES[i % COLORES.length],
+                          metodo: NOMBRE_METODO[m.metodo] || m.metodo,
+                        }));
+                      const suma = datos.reduce((a, m) => a + m.total, 0) || 1;
+                      return (
+                        <div className="flex flex-col sm:flex-row sm:items-center gap-4">
+                          <div className="w-full sm:w-1/2 h-48 shrink-0">
+                            <ResponsiveContainer width="100%" height="100%">
+                              <PieChart>
+                                <Pie
+                                  data={datos}
+                                  dataKey="total"
+                                  nameKey="metodo"
+                                  cx="50%"
+                                  cy="50%"
+                                  innerRadius="55%"
+                                  outerRadius="90%"
+                                  paddingAngle={1}
+                                >
+                                  {datos.map((m) => (
+                                    <Cell key={m.metodo} fill={m.color} />
+                                  ))}
+                                </Pie>
+                                <Tooltip formatter={(v) => formatCurrency(v)} />
+                              </PieChart>
+                            </ResponsiveContainer>
+                          </div>
+                          <ul className="flex-1 space-y-2 text-sm">
+                            {datos.map((m) => (
+                              <li key={m.metodo} className="flex items-center gap-2">
+                                <span className="w-3 h-3 rounded-full shrink-0" style={{ background: m.color }} />
+                                <span className="flex-1 text-gray-700">{m.metodo}</span>
+                                <span className="text-gray-500 tabular-nums">{Math.round((m.total / suma) * 100)}%</span>
+                                <span className="w-28 text-right font-medium text-gray-800 tabular-nums">
+                                  {formatCurrency(m.total)}
+                                </span>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      );
+                    })()}
                   </div>
                 )}
 

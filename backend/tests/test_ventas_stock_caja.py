@@ -342,3 +342,16 @@ def test_migraciones_crean_los_indices(client):
     client.portal.call(aplicar_migraciones, db)  # se puede correr de nuevo sin error
     indices = client.portal.call(db.claves_idempotencia.index_information)
     assert any(i.get("expireAfterSeconds") for i in indices.values())
+
+
+def test_no_se_permiten_variantes_repetidas(client, admin):
+    cat = client.post("/api/categories/", headers=admin["headers"], json={"nombre": "Fundas"}).json()["id"]
+    base = {"nombre": "Funda doble", "categoria_id": cat, "unidad_medida": "unidad",
+            "tiene_variantes": True, "precio_costo": 0, "precio_venta": 0}
+    var = lambda n: {"nombre": n, "precio_costo": 100, "precio_venta": 200, "stock_sucursal": {"sucursal_1": 1, "sucursal_2": 0}}
+    r = client.post("/api/products/", headers=admin["headers"], json={**base, "variantes": [var("Negra"), var(" negra ")]})
+    assert r.status_code == 400 and "repetida" in r.json()["detail"]
+    p = client.post("/api/products/", headers=admin["headers"], json={**base, "variantes": [var("Negra"), var("Roja")]}).json()
+    r = client.put(f"/api/products/{p['id']}", headers=admin["headers"], json={**base, "variantes": [
+        {**var("Negra"), "nombre_original": "Negra"}, {**var("NEGRA"), "nombre_original": "Roja"}]})
+    assert r.status_code == 400 and "repetida" in r.json()["detail"]

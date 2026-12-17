@@ -29,6 +29,20 @@ def _validar_mapas(item, etiqueta):
                 raise HTTPException(status_code=400, detail=f"{etiqueta}: el stock no puede ser negativo")
 
 
+def _validar_variantes(variantes):
+    """Cada variante de un producto tiene un nombre distinto (sin importar
+    mayúsculas ni espacios de más)."""
+    vistos = set()
+    for v in variantes or []:
+        clave = " ".join((v.get("nombre") or "").split()).lower()
+        if clave in vistos:
+            raise HTTPException(
+                status_code=400,
+                detail=f"La variante «{v['nombre']}» está repetida: cada variante tiene que tener un nombre distinto",
+            )
+        vistos.add(clave)
+
+
 def format_product(p):
     p = _con_stock(p)
     return {
@@ -91,6 +105,7 @@ async def create_product(product: ProductCreate, current_user: dict = Depends(ge
     datos = product.model_dump()
     datos = normalizar_moneda(datos, await cotizacion_venta(db) if datos.get("precio_en_usd") else None)
     _validar_mapas(datos, "Producto")
+    _validar_variantes(datos["variantes"])
     for v in datos["variantes"]:
         v.pop("nombre_original", None)  # solo tiene sentido al editar
         _validar_mapas(v, f"Variante '{v['nombre']}'")
@@ -142,6 +157,7 @@ async def update_product(product_id: str, product: ProductUpdate, current_user: 
     elif "stock_minimo" in update_data:
         update_data.pop("stock_minimo")  # el total se calcula con los mínimos de cada sucursal
     if "variantes" in update_data:
+        _validar_variantes(update_data["variantes"])
         previas = {v["nombre"]: v for v in actual.get("variantes", [])}
         nuevas = []
         for v in update_data["variantes"]:

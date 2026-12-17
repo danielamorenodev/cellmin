@@ -287,6 +287,19 @@ function CampoCodigo({ value, onChange, id }) {
   );
 }
 
+// Nombre de la primera variante repetida (comparando sin mayúsculas ni espacios de más)
+const normalNombre = (t) => String(t || "").trim().replace(/\s+/g, " ").toLowerCase();
+function varianteRepetida(variantes) {
+  const vistos = new Set();
+  for (const v of variantes) {
+    const n = normalNombre(v.nombre);
+    if (!n) continue;
+    if (vistos.has(n)) return v.nombre.trim();
+    vistos.add(n);
+  }
+  return null;
+}
+
 const generarCodigoBarras = () => {
   const timestamp = Date.now().toString().slice(-8);
   const random = Math.floor(Math.random() * 9000 + 1000);
@@ -558,6 +571,13 @@ export function ProductoModal({ producto, categorias, onClose, onSave, sinStockI
           setLoading(false);
           return;
         }
+        // Dos variantes con el mismo nombre (sin importar mayúsculas ni espacios) no se permiten
+        const repetida = varianteRepetida(variantes);
+        if (repetida) {
+          toast.error(`La variante «${repetida}» está repetida: cada variante tiene que tener un nombre distinto`);
+          setLoading(false);
+          return;
+        }
         const sinPrecio = variantes.find((v) => !(parseFloat(v.precio_venta) > 0));
         if (sinPrecio) {
           toast.error(`Falta el precio de venta de la variante «${sinPrecio.nombre || "sin nombre"}»`);
@@ -571,7 +591,7 @@ export function ProductoModal({ producto, categorias, onClose, onSave, sinStockI
         }));
         const falta = variantes.some(
           (v) =>
-            !v.id &&
+            !v.nombre_original &&
             SUCURSALES.some(
               (s) => v.stock_sucursal?.[s.value] === "" || v.stock_sucursal?.[s.value] == null,
             ),
