@@ -34,6 +34,7 @@ import { clientesService } from "../services/clientes.service";
 import toast from "react-hot-toast";
 import InputValidado from "../components/ui/InputValidado";
 import NuevoClienteModal from "../components/ui/NuevoClienteModal";
+import SelectorCliente from "../components/ui/SelectorCliente";
 import { errorImei } from "../utils/validaciones";
 import { confirmar } from "../utils/confirmar";
 import EncabezadoPagina from "../components/ui/EncabezadoPagina";
@@ -369,7 +370,8 @@ function NuevaReparacionModal({ onClose, onSave, cajaAbierta, userRol, orden = n
   const [sucursalCaja, setSucursalCaja] = useState(null);
   const [clientes, setClientes] = useState([]);
   const [tiposDisponibles, setTiposDisponibles] = useState([]);
-  const [showNuevoCliente, setShowNuevoCliente] = useState(false);
+  // Cliente nuevo desde la orden: null = cerrado; texto = lo que se buscó
+  const [nuevoCliente, setNuevoCliente] = useState(null);
   const [tiposSeleccionados, setTiposSeleccionados] = useState(() =>
     (orden?.tipos_reparacion || []).map((t) => ({ tipo_id: t.tipo_id, nombre: t.nombre, precio: t.precio })),
   );
@@ -752,26 +754,20 @@ function NuevaReparacionModal({ onClose, onSave, cajaAbierta, userRol, orden = n
                 </label>
                 <button
                   type="button"
-                  onClick={() => setShowNuevoCliente(true)}
+                  onClick={() => setNuevoCliente("")}
                   className="text-xs text-blue-600 hover:text-blue-700 font-medium"
                 >
                   + Nuevo cliente
                 </button>
               </div>
-              <select
-                required
+              <SelectorCliente
+                clientes={clientes}
                 value={form.cliente_id}
-                onChange={(e) => elegirCliente(e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-              >
-                <option value="">Seleccionar cliente</option>
-                {clientes.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.nombre} {c.apellido || ""}{" "}
-                    {c.telefono ? `— ${c.telefono}` : ""}
-                  </option>
-                ))}
-              </select>
+                onChange={(id) => elegirCliente(id)}
+                textoVacio="Elegí el cliente"
+                permitirVacio={false}
+                onNuevo={(texto) => setNuevoCliente(texto)}
+              />
             </div>
 
             {/* Equipo */}
@@ -1216,13 +1212,14 @@ function NuevaReparacionModal({ onClose, onSave, cajaAbierta, userRol, orden = n
         </div>
       </div>
 
-      {showNuevoCliente && (
+      {nuevoCliente != null && (
         <NuevoClienteModal
-          onClose={() => setShowNuevoCliente(false)}
-          onSave={(nuevoCliente) => {
-            setClientes((prev) => [...prev, nuevoCliente]);
-            elegirCliente(nuevoCliente.id, [nuevoCliente]);
-            setShowNuevoCliente(false);
+          inicial={nuevoCliente}
+          onClose={() => setNuevoCliente(null)}
+          onSave={(creado) => {
+            setClientes((prev) => [...prev, creado]);
+            elegirCliente(creado.id, [creado]);
+            setNuevoCliente(null);
             toast.success("Cliente agregado y seleccionado");
           }}
         />

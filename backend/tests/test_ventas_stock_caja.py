@@ -333,3 +333,12 @@ def test_editar_producto_no_cambia_el_stock_de_sus_variantes(client, admin):
     # La renombrada conserva su stock; la nueva entra con su stock inicial
     assert stock == {"Negra mate": {"sucursal_1": 3, "sucursal_2": 1}, "Roja": {"sucursal_1": 2, "sucursal_2": 0}}
     assert all("nombre_original" not in v for v in doc["variantes"])
+
+
+def test_migraciones_crean_los_indices(client):
+    from app.utils.migraciones import aplicar_migraciones
+    db = database.get_db()
+    client.portal.call(aplicar_migraciones, db)
+    client.portal.call(aplicar_migraciones, db)  # se puede correr de nuevo sin error
+    indices = client.portal.call(db.claves_idempotencia.index_information)
+    assert any(i.get("expireAfterSeconds") for i in indices.values())

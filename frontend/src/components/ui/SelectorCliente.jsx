@@ -8,6 +8,7 @@ export default function SelectorCliente({
   onChange,
   textoVacio = "Consumidor final",
   onNuevo, // si viene: ofrece crear un cliente nuevo (recibe lo buscado)
+  permitirVacio = true, // false: el cliente es obligatorio (no se ofrece "sin cliente")
 }) {
   const [abierto, setAbierto] = useState(false);
   const [busqueda, setBusqueda] = useState("");
@@ -77,13 +78,15 @@ export default function SelectorCliente({
 
       {abierto && !seleccionado && (
         <div className="absolute z-20 mt-1 w-full bg-white border border-gray-200 rounded-xl shadow-lg overflow-hidden">
-          <button
-            type="button"
-            onClick={() => elegir("")}
-            className="w-full text-left px-3 py-2 text-sm text-gray-500 hover:bg-gray-50 border-b border-gray-100"
-          >
-            {textoVacio}
-          </button>
+          {permitirVacio && (
+            <button
+              type="button"
+              onClick={() => elegir("")}
+              className="w-full text-left px-3 py-2 text-sm text-gray-500 hover:bg-gray-50 border-b border-gray-100"
+            >
+              {textoVacio}
+            </button>
+          )}
           {coincidencias.length === 0 && (
             <p className="px-3 py-3 text-sm text-gray-500 text-center">
               No se encontraron clientes

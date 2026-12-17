@@ -4,7 +4,7 @@ export const ventasService = {
   // Sin filtros: las últimas 1000. Con fechas o búsqueda (número o IMEI), en todas.
   getAll: async (filtros = {}) => {
     const params = Object.fromEntries(Object.entries(filtros).filter(([, v]) => v));
-    const response = await api.get("/sales", { params });
+    const response = await api.get("/sales/", { params });
     return response.data;
   },
 
@@ -14,7 +14,7 @@ export const ventasService = {
   },
 
   create: async (data) => {
-    const response = await api.post("/sales", data);
+    const response = await api.post("/sales/", data);
     return response.data;
   },
 

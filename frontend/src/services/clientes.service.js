@@ -2,7 +2,7 @@ import api from "./api";
 
 export const clientesService = {
   getAll: async () => {
-    const response = await api.get("/clients");
+    const response = await api.get("/clients/");
     return response.data;
   },
 
@@ -18,7 +18,7 @@ export const clientesService = {
   },
 
   create: async (data) => {
-    const response = await api.post("/clients", data);
+    const response = await api.post("/clients/", data);
     return response.data;
   },
 

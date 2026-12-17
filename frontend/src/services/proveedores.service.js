@@ -2,7 +2,7 @@ import api from "./api";
 
 export const proveedoresService = {
   getAll: async () => {
-    const response = await api.get("/suppliers");
+    const response = await api.get("/suppliers/");
     return response.data;
   },
 
@@ -12,7 +12,7 @@ export const proveedoresService = {
   },
 
   create: async (data) => {
-    const response = await api.post("/suppliers", data);
+    const response = await api.post("/suppliers/", data);
     return response.data;
   },
 

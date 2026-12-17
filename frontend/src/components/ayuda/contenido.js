@@ -456,7 +456,7 @@ export const GUIAS = [
         "pasos": [
           "En **Reparaciones → Órdenes**, presioná **Nueva orden**.",
           "Arriba revisá **Atendió** (por defecto, vos), la **sucursal de ingreso** y la **entrega estimada** que le prometés al cliente (por defecto, en 3 días).",
-          "Buscá al cliente o crealo sin salir de la pantalla con **+ Nuevo cliente**.",
+          "Buscá al cliente por nombre, teléfono o DNI (como en las ventas) o crealo sin salir de la pantalla con **+ Nuevo cliente** o, en el buscador, con **Crear cliente «…»**.",
           "Buscá la marca y el modelo en sus barras. Si no están, aparece **Crear «…»** para agregarlos en el momento (el modelo se habilita después de elegir la marca). Cargá el IMEI (15 números; se ve marcando *#06#; si no se puede ver, dejalo vacío) y la falla que cuenta el cliente.",
           "Si el equipo tiene bloqueo, indicá el tipo (patrón, PIN o contraseña). Si es un patrón, dibujalo en la cuadrícula.",
           "Si sabés qué reparación necesita, elegí uno o más tipos: el presupuesto se calcula solo. Si el tipo no existe, tocá **+ Nuevo tipo de reparación** (o escribilo en el buscador y presioná **Crear tipo de reparación «…»**): cargá el nombre y el precio y presioná **Crear y elegir** (queda guardado para las próximas órdenes). Si no sabés todavía qué tiene, dejalo vacío y la orden queda “En diagnóstico”.",

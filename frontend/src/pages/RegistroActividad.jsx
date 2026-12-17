@@ -52,7 +52,7 @@ export default function RegistroActividad() {
     const params = new URLSearchParams(Object.entries(filtros).filter(([, v]) => v));
     const t = setTimeout(() => {
       api
-        .get(`/actividad?${params}`)
+        .get(`/actividad/?${params}`)
         .then((r) => vigente && setEventos(r.data))
         .catch(() => toast.error("Error al cargar el registro"))
         .finally(() => vigente && setCargando(false));
