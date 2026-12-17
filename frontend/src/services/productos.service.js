@@ -6,6 +6,9 @@ export const productosService = {
     return response.data;
   },
 
+  // Códigos de barras cargados en más de un producto o variante
+  codigosRepetidos: async () => (await api.get("/products/codigos-repetidos")).data,
+
   getById: async (id) => {
     const response = await api.get(`/products/${id}`);
     return response.data;

@@ -355,3 +355,31 @@ def test_no_se_permiten_variantes_repetidas(client, admin):
     r = client.put(f"/api/products/{p['id']}", headers=admin["headers"], json={**base, "variantes": [
         {**var("Negra"), "nombre_original": "Negra"}, {**var("NEGRA"), "nombre_original": "Roja"}]})
     assert r.status_code == 400 and "repetida" in r.json()["detail"]
+
+
+def test_codigos_de_barras_unicos(client, admin, db):
+    cat = client.post("/api/categories/", headers=admin["headers"], json={"nombre": "Varios"}).json()["id"]
+    base = {"categoria_id": cat, "unidad_medida": "unidad", "precio_costo": 100, "precio_venta": 200,
+            "stock_sucursal": {"sucursal_1": 1, "sucursal_2": 0}}
+    a = client.post("/api/products/", headers=admin["headers"], json={**base, "nombre": "Cable A", "codigo_barras": "779111"}).json()
+    # Otro producto con el mismo código (con espacios): no
+    r = client.post("/api/products/", headers=admin["headers"], json={**base, "nombre": "Cable B", "codigo_barras": " 779111 "})
+    assert r.status_code == 400 and "Cable A" in r.json()["detail"]
+    # Una variante con el código de otro producto: no
+    var = lambda n, c: {"nombre": n, "codigo_barras": c, "precio_costo": 1, "precio_venta": 2, "stock_sucursal": {"sucursal_1": 0, "sucursal_2": 0}}
+    con_var = {**base, "nombre": "Funda", "tiene_variantes": True, "codigo_barras": "779200"}
+    r = client.post("/api/products/", headers=admin["headers"], json={**con_var, "variantes": [var("Roja", "779111")]})
+    assert r.status_code == 400 and "Cable A" in r.json()["detail"]
+    # Dos variantes del mismo producto con el mismo código: no
+    r = client.post("/api/products/", headers=admin["headers"], json={**con_var, "variantes": [var("Roja", "779300"), var("Azul", "779300")]})
+    assert r.status_code == 400 and "repetido en este producto" in r.json()["detail"]
+    f = client.post("/api/products/", headers=admin["headers"], json={**con_var, "variantes": [var("Roja", "779301"), var("Azul", "")]})
+    assert f.status_code == 200, f.text
+    # Editar un producto conservando su propio código: sí; tomando el de otro: no
+    assert client.put(f"/api/products/{a['id']}", headers=admin["headers"], json={"codigo_barras": "779111", "nombre": "Cable A"}).status_code == 200
+    r = client.put(f"/api/products/{a['id']}", headers=admin["headers"], json={"codigo_barras": "779301"})
+    assert r.status_code == 400 and "Funda — Roja" in r.json()["detail"]
+    # Los repetidos de antes del control se listan para corregirlos
+    client.portal.call(db.productos.update_one, {"nombre": "Cable A"}, {"$set": {"codigo_barras": "779200"}})
+    rep = client.get("/api/products/codigos-repetidos", headers=admin["headers"]).json()
+    assert [(g["codigo"], sorted(u["nombre"] for u in g["usos"])) for g in rep] == [("779200", ["Cable A", "Funda"])]

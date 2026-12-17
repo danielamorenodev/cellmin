@@ -102,6 +102,9 @@ export const GUIAS = [
         ]
       },
       {
+        "texto": "**Códigos de barras:** cada código identifica un solo producto o variante. Si cargás o escaneás uno que ya usa otro, el sistema no lo guarda y te dice cuál lo tiene. Si lo dejás vacío, se genera uno interno. Si quedaron códigos repetidos de antes, en **Productos y stock** aparece un aviso amarillo: tocalo para ver qué productos comparten cada código y editá el que esté mal."
+      },
+      {
         "texto": "**Al editar un producto el stock no se cambia** (tampoco el de sus variantes, aunque les cambies el nombre): se ve como **Stock actual**, bloqueado. Se modifica con un **Ajuste de stock**, un ingreso de mercadería, un remito o una venta, así queda registrado quién lo cambió. Una variante nueva que agregues al editar sí entra con su stock inicial."
       },
       {

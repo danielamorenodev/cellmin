@@ -141,15 +141,24 @@ class Demo:
         for c in CATEGORIAS:
             r = await self.api("POST", "/api/categories/", A, {"nombre": c})
             cats[c] = r.get("id") or r.get("_id")
+        usados = set()
+
+        def codigo():  # códigos de barras al azar, sin repetir (el sistema no acepta repetidos)
+            while True:
+                c = str(7790000000000 + self.rnd.randint(10 ** 6, 10 ** 7))
+                if c not in usados:
+                    usados.add(c)
+                    return c
+
         for nombre, cat, costo, venta, s1, s2, m1, m2, imei, variantes in PRODUCTOS:
             datos = {
                 "nombre": nombre, "categoria_id": cats[cat], "unidad_medida": "unidad", "pide_imei": imei,
-                "codigo_barras": str(7790000000000 + self.rnd.randint(10 ** 6, 10 ** 7)),
+                "codigo_barras": codigo(),
             }
             if variantes:
                 datos.update(tiene_variantes=True, variantes=[{
                     "nombre": vn, "precio_costo": costo, "precio_venta": venta,
-                    "codigo_barras": str(7790000000000 + self.rnd.randint(10 ** 6, 10 ** 7)),
+                    "codigo_barras": codigo(),
                     "stock_sucursal": {"sucursal_1": v1, "sucursal_2": v2},
                     "stock_minimo_sucursal": {"sucursal_1": n1, "sucursal_2": n2},
                 } for vn, v1, v2, n1, n2 in variantes])

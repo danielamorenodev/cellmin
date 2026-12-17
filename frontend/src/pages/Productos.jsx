@@ -22,6 +22,7 @@ import {
   Eye,
   AlertTriangle,
   ScanBarcode,
+  X,
   RefreshCw,
   Info,
 } from "lucide-react";
@@ -300,10 +301,12 @@ function varianteRepetida(variantes) {
   return null;
 }
 
+// Código interno para productos y variantes sin código propio: nunca repite uno
+// ya generado en esta sesión (el servidor no acepta códigos repetidos)
+let ultimoCodigo = 0;
 const generarCodigoBarras = () => {
-  const timestamp = Date.now().toString().slice(-8);
-  const random = Math.floor(Math.random() * 9000 + 1000);
-  return `${timestamp}${random}`;
+  ultimoCodigo = Math.max(Date.now() * 10 + Math.floor(Math.random() * 10), ultimoCodigo + 1);
+  return String(ultimoCodigo).slice(-13);
 };
 
 function VarianteForm({
@@ -1533,6 +1536,53 @@ function GestionCategorias({ onCambio }) {
   );
 }
 
+// Códigos de barras repetidos: cada uno con los productos o variantes que lo
+// usan, para editarlos y dejar un código distinto en cada uno
+function CodigosRepetidosModal({ repetidos, onClose, onEditar }) {
+  return (
+    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+      <div className="bg-white rounded-2xl w-full max-w-2xl max-h-[90vh] flex flex-col shadow-xl" role="dialog" aria-labelledby="titulo-repetidos">
+        <div className="flex items-start justify-between gap-3 px-6 py-4 border-b border-gray-100">
+          <div>
+            <h2 id="titulo-repetidos" className="text-lg font-semibold text-gray-800">Códigos de barras repetidos</h2>
+            <p className="text-sm text-gray-500">
+              Editá el producto o la variante que tenga el código equivocado y cargale el suyo (o dejalo vacío y se genera uno interno).
+            </p>
+          </div>
+          <button type="button" data-cerrar onClick={onClose} aria-label="Cerrar" className="p-2 hover:bg-gray-100 rounded-lg">
+            <X size={18} className="text-gray-500" />
+          </button>
+        </div>
+        <div className="flex-1 overflow-y-auto p-6 space-y-4">
+          {repetidos.map((g) => (
+            <div key={g.codigo} className="rounded-xl border border-gray-200">
+              <p className="px-4 py-2 bg-gray-50 rounded-t-xl text-sm font-mono text-gray-800">{g.codigo}</p>
+              <ul className="divide-y divide-gray-100">
+                {g.usos.map((u, i) => (
+                  <li key={i} className="flex items-center justify-between gap-3 px-4 py-2 text-sm">
+                    <span className="text-gray-700">
+                      {u.nombre}
+                      {u.variante && <span className="text-gray-500"> — {u.variante}</span>}
+                      {!u.activo && <span className="text-xs text-gray-400"> (desactivado)</span>}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => onEditar(u.producto_id)}
+                      className="shrink-0 inline-flex items-center gap-1 text-xs text-blue-600 font-medium hover:underline"
+                    >
+                      <Edit size={13} /> Editar
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function Productos() {
   // La vista sale de la dirección (?vista=...): la eligen el menú y las pestañas del módulo
   const [params] = useSearchParams();
@@ -1560,6 +1610,15 @@ export default function Productos() {
     estado: "",
   });
   const [showFiltros, setShowFiltros] = useState(false);
+
+  // Códigos de barras cargados en más de un producto (de antes del control)
+  const [repetidos, setRepetidos] = useState([]);
+  const [verRepetidos, setVerRepetidos] = useState(false);
+  // Se vuelve a consultar cada vez que cambian los productos (por ejemplo, al corregir uno)
+  useEffect(() => {
+    if (!puedeEditar) return;
+    productosService.codigosRepetidos().then(setRepetidos).catch(() => {});
+  }, [puedeEditar, productos]);
 
   const fetchData = async () => {
     try {
@@ -1731,6 +1790,23 @@ export default function Productos() {
                 </>
               )}
           </EncabezadoPagina>
+
+          {/* Aviso de códigos de barras repetidos */}
+          {repetidos.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setVerRepetidos(true)}
+              className="w-full text-left bg-amber-50 border border-amber-200 rounded-2xl p-4 flex items-center gap-3 hover:bg-amber-100/60 transition"
+            >
+              <ScanBarcode size={20} className="text-amber-600 shrink-0" />
+              <span className="text-sm text-amber-800">
+                <span className="font-semibold">
+                  {repetidos.length} {repetidos.length === 1 ? "código de barras repetido" : "códigos de barras repetidos"}
+                </span>{" "}
+                en más de un producto: al escanear puede elegirse el equivocado. Tocá acá para verlos y corregirlos.
+              </span>
+            </button>
+          )}
 
           {/* Aviso de stock bajo */}
           {productosBajos.length > 0 && (
@@ -2015,6 +2091,19 @@ export default function Productos() {
               onSave={() => {
                 setShowModal(false);
                 fetchData();
+              }}
+            />
+          )}
+
+          {verRepetidos && !showModal && (
+            <CodigosRepetidosModal
+              repetidos={repetidos}
+              onClose={() => setVerRepetidos(false)}
+              onEditar={(id) => {
+                const p = productos.find((x) => x.id === id);
+                if (!p) return toast.error("No se encontró el producto");
+                setSelectedProducto(p);
+                setShowModal(true);
               }}
             />
           )}

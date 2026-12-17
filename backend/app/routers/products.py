@@ -4,6 +4,7 @@ from app.database import get_db
 from app.models.product import ProductCreate, ProductUpdate
 from app.utils.auth import get_current_user
 from app.utils.permissions import check_permission
+from app.utils.codigos import codigos_repetidos, validar_codigos
 from bson import ObjectId
 from datetime import datetime
 from app.utils.stock import completar, mapa, SUCURSALES
@@ -41,6 +42,14 @@ def _validar_variantes(variantes):
                 detail=f"La variante «{v['nombre']}» está repetida: cada variante tiene que tener un nombre distinto",
             )
         vistos.add(clave)
+
+
+def _limpiar_codigos(p: dict) -> dict:
+    """Códigos de barras sin espacios alrededor (así se comparan y se escanean)."""
+    p["codigo_barras"] = (p.get("codigo_barras") or "").strip() or None
+    for v in p.get("variantes") or []:
+        v["codigo_barras"] = (v.get("codigo_barras") or "").strip() or None
+    return p
 
 
 def format_product(p):
@@ -85,6 +94,13 @@ async def get_products(current_user: dict = Depends(get_current_user)):
         products = await db.productos.find({"activo": True}).to_list(None)
     return [format_product(p) for p in products]
 
+@router.get("/codigos-repetidos")
+async def ver_codigos_repetidos(current_user: dict = Depends(get_current_user)):
+    """Códigos de barras cargados en más de un producto o variante."""
+    check_permission(current_user["role"], "productos:update")
+    return await codigos_repetidos(get_db())
+
+
 @router.get("/{product_id}")
 async def get_product(product_id: str, current_user: dict = Depends(get_current_user)):
     db = get_db()
@@ -115,6 +131,7 @@ async def create_product(product: ProductCreate, current_user: dict = Depends(ge
     await _validar_categoria(db, datos.get("categoria_id"))
     datos = completar(datos)
     datos["variantes"] = [completar(v) for v in datos["variantes"]]
+    await validar_codigos(db, _limpiar_codigos(datos))
     ahora = datetime.utcnow()
     new_product = {
         **datos,
@@ -170,6 +187,11 @@ async def update_product(product_id: str, product: ProductUpdate, current_user: 
                 v["stock_actual"] = previa["stock_actual"]
             nuevas.append(completar(v))
         update_data["variantes"] = nuevas
+    # Cómo queda el producto: sus códigos no pueden repetirse (las variantes se limpian en el lugar)
+    queda = _limpiar_codigos({**actual, **update_data})
+    await validar_codigos(db, queda, excluir_id=product_id)
+    if "codigo_barras" in update_data:
+        update_data["codigo_barras"] = queda["codigo_barras"]
     update_data["fecha_modificacion"] = datetime.utcnow()
     await db.productos.update_one({"_id": ObjectId(product_id)}, {"$set": update_data})
     updated = await db.productos.find_one({"_id": ObjectId(product_id)})
