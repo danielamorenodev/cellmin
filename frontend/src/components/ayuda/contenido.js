@@ -720,6 +720,10 @@ export const GUIAS = [
 
 export const PROBLEMAS = [
   [
+    "El lector de códigos de barras no encuentra el producto.",
+    "Hacé click en el buscador antes de escanear. Después de cada escaneo el código queda marcado, así el siguiente lo reemplaza (no hace falta borrarlo). Si avisa «No hay ningún producto con el código…», ese código no está cargado: revisá en **Productos y stock** que el producto (o su variante) tenga ese código. Se encuentran también los códigos con letras."
+  ],
+  [
     "No me deja vender.",
     "La caja de tu sucursal no está abierta: en **Ventas** aparece el aviso **Abrí la caja para vender**. Si sos cajero, presioná **Abrir caja** ahí mismo; si sos vendedor, pedile a un cajero que la abra."
   ],

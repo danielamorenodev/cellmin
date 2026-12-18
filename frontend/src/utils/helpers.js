@@ -331,17 +331,35 @@ const sinAcentos = (t) =>
     .replace(/[̀-ͯ]/g, "")
     .toLowerCase()
     .trim();
+// Código de barras o SKU comparable: sin espacios ni guiones, en minúscula
+export const normalCodigo = (c) => String(c ?? "").replace(/[\s-]/g, "").toLowerCase();
+
+// ¿El código coincide con lo buscado? Igual (con letras o no: lector de códigos)
+// o, si se escriben al menos 3 números, que los contenga
+export function coincideCodigo(codigo, texto) {
+  const q = normalCodigo(texto);
+  const c = normalCodigo(codigo);
+  if (!q || !c) return false;
+  return c === q || (/^\d{3,}$/.test(q) && c.includes(q));
+}
+
+// En un buscador donde se escanea: al Enter el texto queda seleccionado, así
+// el próximo escaneo lo reemplaza en vez de escribirse a continuación
+export function seleccionarAlEscanear(e) {
+  if (e.key !== "Enter") return;
+  e.preventDefault();
+  e.currentTarget.select();
+}
+
 export function buscarEnProducto(producto, texto) {
   const q = sinAcentos(texto);
   if (!q) return [];
-  const codigo = q.replace(/[\s-]/g, "");
-  const esCodigo = /^\d{3,}$/.test(codigo);
-  const coincideCodigo = (c) => esCodigo && String(c || "").replace(/[\s-]/g, "").includes(codigo);
+  const coincide = (c) => coincideCodigo(c, texto);
   const variantes = (producto.variantes || [])
-    .filter((v) => coincideCodigo(v.codigo_barras) || sinAcentos(v.nombre).includes(q))
+    .filter((v) => coincide(v.codigo_barras) || coincide(v.sku) || sinAcentos(v.nombre).includes(q))
     .map((v) => v.nombre);
   if (variantes.length) return variantes;
-  if (sinAcentos(producto.nombre).includes(q) || coincideCodigo(producto.codigo_barras) || sinAcentos(producto.sku).includes(q))
+  if (sinAcentos(producto.nombre).includes(q) || coincide(producto.codigo_barras) || coincide(producto.sku))
     return [];
   return null;
 }

@@ -8,7 +8,7 @@ import { tarjetasService } from "../services/tarjetas.service";
 import { cotizacionService } from "../services/cotizacion.service";
 import { preciosService } from "../services/precios.service";
 import { useAuth } from "../context/AuthContext";
-import { formatCurrency, formatUSD, mensajeError } from "../utils/helpers";
+import { formatCurrency, formatUSD, mensajeError, seleccionarAlEscanear } from "../utils/helpers";
 import {
   MEDIOS_CONTADO,
   precioMedio,
@@ -165,8 +165,10 @@ export default function ListaPrecios() {
               type="search"
               value={busqueda}
               onChange={(e) => setBusqueda(e.target.value)}
-              placeholder="Buscar por nombre o código de barras..."
+              placeholder="Buscar por nombre o código de barras (se puede escanear)..."
               aria-label="Buscar producto"
+              onKeyDown={seleccionarAlEscanear}
+              onFocus={(e) => e.target.select()}
               className={`${CAMPO} w-full pl-9`}
             />
           </div>

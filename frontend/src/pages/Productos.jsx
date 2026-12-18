@@ -43,7 +43,7 @@ import {
   minimoEn,
   bajoMinimo,
   esCategoriaCelulares,
-  idsFiltro, mensajeError, buscarEnProducto } from "../utils/helpers";
+  idsFiltro, mensajeError, buscarEnProducto, seleccionarAlEscanear } from "../utils/helpers";
 import FiltroCategorias from "../components/ui/FiltroCategorias";
 import { exportarListaPrecios } from "../utils/exportExcel";
 import Paginacion from "../components/ui/Paginacion";
@@ -1839,7 +1839,10 @@ export default function Productos() {
                 <input
                   type="text"
                   placeholder="Buscar por nombre o código de barras (se puede escanear)..."
+                  aria-label="Buscar productos"
                   value={filtros.nombre}
+                  onKeyDown={seleccionarAlEscanear}
+                  onFocus={(e) => e.target.select()}
                   onChange={(e) =>
                     setFiltros({ ...filtros, nombre: e.target.value })
                   }

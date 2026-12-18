@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from "react";
 import { Search, ScanBarcode, X, Check } from "lucide-react";
 import toast from "react-hot-toast";
 import Paginacion from "./Paginacion";
-import { SUCURSALES, formatCurrency, stockEn } from "../../utils/helpers";
+import { SUCURSALES, coincideCodigo, formatCurrency, normalCodigo, stockEn } from "../../utils/helpers";
 
 const POR_PAGINA = 4;
 const normal = (t) => String(t || "").trim().toLowerCase();
@@ -40,10 +40,10 @@ export default function SelectorProducto({
           (p) =>
             !t ||
             normal(p.nombre).includes(t) ||
-            normal(p.codigo_barras).includes(t) ||
-            normal(p.sku).includes(t) ||
+            coincideCodigo(p.codigo_barras, t) ||
+            coincideCodigo(p.sku, t) ||
             (p.variantes || []).some(
-              (v) => normal(v.nombre).includes(t) || normal(v.codigo_barras).includes(t) || normal(v.sku).includes(t),
+              (v) => normal(v.nombre).includes(t) || coincideCodigo(v.codigo_barras, t) || coincideCodigo(v.sku, t),
             ),
         )
         .sort((a, b) => a.nombre.localeCompare(b.nombre, "es")),
@@ -70,20 +70,27 @@ export default function SelectorProducto({
   // el único resultado de la búsqueda
   const alEnter = () => {
     if (!t) return;
+    const c = normalCodigo(t);
+    const igual = (x) => !!c && (normalCodigo(x.codigo_barras) === c || normalCodigo(x.sku) === c);
     for (const p of productos) {
       if (p.activo === false) continue;
-      const v = (p.variantes || []).find((x) => normal(x.codigo_barras) === t || normal(x.sku) === t);
+      const v = (p.variantes || []).find(igual);
       if (v) {
         setTexto("");
         return elegir(p, v);
       }
-      if (!p.tiene_variantes && (normal(p.codigo_barras) === t || normal(p.sku) === t)) {
-        setTexto("");
+      if (igual(p)) {
+        // Con variantes, el código del producto lo muestra para elegir la variante
+        setTexto(p.tiene_variantes ? p.nombre : "");
+        setPagina(1);
+        if (p.tiene_variantes) return setAbiertoId(p.id);
         return elegir(p);
       }
     }
     if (filtrados.length === 1) elegir(filtrados[0]);
-    else if (!filtrados.length) toast.error("No hay ningún producto con ese nombre o código");
+    else if (!filtrados.length) toast.error(`No hay ningún producto con el nombre o código «${texto.trim()}»`);
+    // Lo escrito queda seleccionado: el próximo escaneo lo reemplaza
+    inputRef.current?.select();
   };
 
   const textoStock = (item) =>
@@ -109,6 +116,7 @@ export default function SelectorProducto({
             setPagina(1);
             setAbiertoId(null);
           }}
+          onFocus={(e) => e.target.select()}
           onKeyDown={(e) => {
             if (e.key !== "Enter") return;
             e.preventDefault(); // el lector termina con Enter: no envía el formulario

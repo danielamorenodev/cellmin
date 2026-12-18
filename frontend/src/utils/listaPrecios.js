@@ -7,6 +7,7 @@
 import * as XLSX from "xlsx";
 import { saveAs } from "file-saver";
 import { redondearCobro } from "./cobro";
+import { coincideCodigo } from "./helpers";
 
 export const MEDIOS_CONTADO = [
   { id: "efectivo", label: "Efectivo" },
@@ -120,9 +121,8 @@ const sinAcentos = (t) =>
 export function coincide(fila, texto) {
   const q = sinAcentos(texto);
   if (!q) return true;
-  const codigo = q.replace(/[\s-]/g, "");
-  if (/^\d{3,}$/.test(codigo) && fila.codigos.some((c) => String(c).replace(/[\s-]/g, "").includes(codigo))) return true;
-  return [fila.producto, fila.variante, ...(fila.variantes || [])].some((t) => sinAcentos(t).includes(q));
+  if (fila.codigos.some((c) => coincideCodigo(c, texto))) return true;
+  return [fila.producto, fila.variante, fila.categoria, ...(fila.variantes || [])].some((t) => sinAcentos(t).includes(q));
 }
 
 // ── Excel ──

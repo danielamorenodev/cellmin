@@ -18,7 +18,7 @@ import {
   formatDateTime,
   nombreSucursal,
   MOTIVOS_STOCK,
-  stockEn, mensajeError, fechaLocal, buscarEnProducto } from "../utils/helpers";
+  stockEn, mensajeError, fechaLocal, buscarEnProducto, seleccionarAlEscanear } from "../utils/helpers";
 import { useSucursales } from "../hooks/useSucursales";
 import Paginacion from "../components/ui/Paginacion";
 import ThOrdenable from "../components/ui/ThOrdenable";
@@ -393,8 +393,11 @@ export default function Stock() {
               />
               <input
                 type="text"
-                placeholder="Buscar por producto o código de barras..."
+                placeholder="Buscar por producto o código de barras (se puede escanear)..."
+                aria-label="Buscar movimientos por producto"
                 value={filtrosMovimientos.busqueda}
+                onKeyDown={seleccionarAlEscanear}
+                onFocus={(e) => e.target.select()}
                 onChange={(e) =>
                   setFiltrosMovimientos({
                     ...filtrosMovimientos,

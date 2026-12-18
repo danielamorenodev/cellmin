@@ -45,7 +45,7 @@ import {
   nombreSucursal,
   parsearMetodoPago,
   stockEn,
-  MEDIOS_UNICOS, mensajeError, fechaLocal, SUCURSALES } from "../utils/helpers";
+  MEDIOS_UNICOS, mensajeError, fechaLocal, SUCURSALES, coincideCodigo, normalCodigo } from "../utils/helpers";
 import CamposTarjeta from "../components/ui/CamposTarjeta";
 import CasillaDescuento from "../components/ui/CasillaDescuento";
 import {
@@ -222,13 +222,14 @@ function NuevaVentaModal({ onClose, onSave, sucursal }) {
       if (p.activo === false) continue;
       const coincideProducto =
         p.nombre.toLowerCase().includes(termino) ||
-        p.codigo_barras?.toLowerCase().includes(termino);
+        coincideCodigo(p.codigo_barras, termino) ||
+        coincideCodigo(p.sku, termino);
       if (p.tiene_variantes) {
         for (const v of p.variantes || []) {
           const coincideVariante =
             v.nombre?.toLowerCase().includes(termino) ||
-            v.sku?.toLowerCase().includes(termino) ||
-            v.codigo_barras?.toLowerCase().includes(termino);
+            coincideCodigo(v.sku, termino) ||
+            coincideCodigo(v.codigo_barras, termino);
           if (coincideProducto || coincideVariante) {
             out.push({
               key: `${p.id}-${v.nombre}`,
@@ -268,21 +269,23 @@ function NuevaVentaModal({ onClose, onSave, sucursal }) {
 
   // Enter en el buscador: un código exacto (lector de código de barras o SKU)
   // agrega ese producto o variante; si no, la opción resaltada del combo
-  const agregarPorCodigo = () => {
+  const agregarPorCodigo = (e) => {
     if (!termino) return;
+    const c = normalCodigo(termino);
+    const igual = (x) => normalCodigo(x.codigo_barras) === c || normalCodigo(x.sku) === c;
     for (const p of productos) {
       if (p.activo === false) continue;
-      if (p.codigo_barras?.toLowerCase() === termino && !p.tiene_variantes) {
+      if (!p.tiene_variantes && igual(p)) {
         return elegirOpcion({ producto: p, variante: null });
       }
-      const v = p.variantes?.find(
-        (x) =>
-          x.codigo_barras?.toLowerCase() === termino ||
-          x.sku?.toLowerCase() === termino,
-      );
+      const v = p.variantes?.find(igual);
       if (v) return elegirOpcion({ producto: p, variante: v });
     }
-    elegirOpcion(opcionesVisibles[activo] || opcionesVisibles[0]);
+    const opcion = opcionesVisibles[activo] || opcionesVisibles[0];
+    if (opcion) return elegirOpcion(opcion);
+    toast.error(`No hay ningún producto con el nombre o código «${search.trim()}»`);
+    // Lo escrito queda seleccionado: el próximo escaneo lo reemplaza
+    e?.currentTarget?.select();
   };
 
   // Mantiene visible la opción resaltada al navegar con el teclado
@@ -716,7 +719,10 @@ function NuevaVentaModal({ onClose, onSave, sucursal }) {
                   setActivo(0);
                   setAbierto(true);
                 }}
-                onFocus={() => setAbierto(true)}
+                onFocus={(e) => {
+                  setAbierto(true);
+                  e.target.select();
+                }}
                 onBlur={() => setAbierto(false)}
                 onKeyDown={(e) => {
                   if (e.key === "ArrowDown") {
@@ -728,7 +734,7 @@ function NuevaVentaModal({ onClose, onSave, sucursal }) {
                     setActivo((a) => Math.max(a - 1, 0));
                   } else if (e.key === "Enter") {
                     e.preventDefault();
-                    agregarPorCodigo();
+                    agregarPorCodigo(e);
                   } else if (e.key === "Escape" && (search || abierto)) {
                     e.preventDefault();
                     e.stopPropagation();
