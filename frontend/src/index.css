@@ -97,6 +97,13 @@ table td.col-acc:not([colspan]) > .flex:not(.flex-col) {
     padding-right: 0.5rem;
   }
 }
+/* Tablas chicas dentro de formularios (por ejemplo, stock por sucursal en el
+   modal de producto): conservan sus propios márgenes, sin los de los listados */
+main table.tabla-form th:nth-child(n),
+main table.tabla-form td:nth-child(n) {
+  padding-left: revert-layer;
+  padding-right: revert-layer;
+}
 .overflow-hidden:has(> table) {
   overflow-x: auto;
 }

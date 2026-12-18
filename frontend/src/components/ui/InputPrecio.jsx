@@ -87,10 +87,10 @@ export function SelectorMoneda({ moneda, onChange }) {
     { v: "usd", t: "Dólares (sigue al dólar)" },
   ];
   return (
-    <div className="flex flex-col items-end gap-0.5 text-xs">
-      <div className="flex items-center gap-2">
+    <div className="w-full sm:w-auto flex flex-col items-stretch sm:items-end gap-1 sm:gap-0.5 text-xs">
+      <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2">
         <span className="text-gray-500">Precio en</span>
-        <div className="inline-flex rounded-lg border border-gray-300 overflow-hidden" role="group" aria-label="Moneda del precio">
+        <div className="flex sm:inline-flex rounded-lg border border-gray-300 overflow-hidden" role="group" aria-label="Moneda del precio">
           {opciones.map((o) => (
             <button
               key={o.v}
@@ -98,7 +98,7 @@ export function SelectorMoneda({ moneda, onChange }) {
               aria-pressed={moneda === o.v}
               disabled={o.v === "usd" && !disponible}
               onClick={() => onChange(o.v)}
-              className={`px-2.5 py-1 transition disabled:opacity-40 disabled:cursor-not-allowed ${
+              className={`flex-1 sm:flex-none px-2.5 py-1.5 sm:py-1 transition disabled:opacity-40 disabled:cursor-not-allowed ${
                 moneda === o.v
                   ? "bg-blue-600 text-white"
                   : "bg-white text-gray-600 hover:bg-gray-50"

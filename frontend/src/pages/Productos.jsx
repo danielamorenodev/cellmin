@@ -175,7 +175,7 @@ function StockPorSucursal({ stock, minimo, onStock, onMinimo, stockSoloLectura, 
   if (soloMinimo)
     return (
       <div>
-        <table className="w-full text-sm">
+        <table className="tabla-form w-full text-sm">
           <thead>
             <tr className="text-xs text-gray-500">
               <th className="text-left font-medium pb-1 w-1/2">Sucursal</th>
@@ -207,7 +207,7 @@ function StockPorSucursal({ stock, minimo, onStock, onMinimo, stockSoloLectura, 
     );
   return (
     <div>
-      <table className="w-full text-sm">
+      <table className="tabla-form w-full text-sm">
         <thead>
           <tr className="text-xs text-gray-500">
             <th className="text-left font-medium pb-1 w-1/3">Sucursal</th>
@@ -406,7 +406,7 @@ function Opcion({ id, checked, onChange, titulo, ayuda, children }) {
           id={id}
           checked={checked}
           onChange={onChange}
-          className="w-4 h-4 mt-0.5 text-blue-600"
+          className="w-4 h-4 mt-0.5 shrink-0 text-blue-600"
         />
         <span className="text-sm">
           <span className="font-medium text-gray-800">{titulo}</span>
@@ -692,9 +692,9 @@ export function ProductoModal({ producto, categorias, onClose, onSave, sinStockI
   const simbolo = moneda === "usd" ? "US$" : "$";
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-2 sm:p-4">
       <div className="bg-white rounded-2xl w-full max-w-2xl lg:max-w-6xl shadow-xl max-h-[92vh] flex flex-col">
-        <div className="px-6 py-4 border-b border-gray-100 shrink-0">
+        <div className="px-4 sm:px-6 py-4 border-b border-gray-100 shrink-0">
           <h2 className="text-lg font-semibold text-gray-800">
             {producto ? "Editar producto" : "Nuevo producto"}
           </h2>
@@ -703,7 +703,7 @@ export function ProductoModal({ producto, categorias, onClose, onSave, sinStockI
           {/* En pantallas anchas, dos columnas: a la izquierda los datos del
               producto y a la derecha precios e inventario (cada una con su desplazamiento) */}
           <div className="overflow-y-auto min-h-0 flex-1 lg:overflow-hidden lg:grid lg:grid-cols-2 lg:divide-x lg:divide-gray-100">
-          <div className="px-6 py-5 space-y-6 lg:overflow-y-auto">
+          <div className="px-4 sm:px-6 py-5 space-y-6 lg:overflow-y-auto">
             {/* 1. Información del producto */}
             <Seccion titulo="Información del producto">
               <div>
@@ -796,7 +796,7 @@ export function ProductoModal({ producto, categorias, onClose, onSave, sinStockI
 
           </div>
 
-          <div className="px-6 pb-5 pt-0 lg:pt-5 space-y-6 lg:overflow-y-auto">
+          <div className="px-4 sm:px-6 pb-5 pt-0 lg:pt-5 space-y-6 lg:overflow-y-auto">
             {/* 3. Precios */}
             <Seccion
               titulo="Precios"
@@ -837,14 +837,14 @@ export function ProductoModal({ producto, categorias, onClose, onSave, sinStockI
                       id="precio_global"
                       checked={precioGlobal}
                       onChange={(e) => marcarPrecioGlobal(e.target.checked)}
-                      className="w-4 h-4 text-blue-600"
+                      className="w-4 h-4 shrink-0 text-blue-600"
                     />
                     <span className="text-sm font-medium text-gray-800">
                       Mismo precio para todas las variantes
                     </span>
                   </label>
                   {precioGlobal ? (
-                    <div className="grid grid-cols-[1fr_1fr_auto] gap-3 items-start">
+                    <div className="grid grid-cols-2 sm:grid-cols-[1fr_1fr_auto] gap-3 items-start">
                       <div>
                         <label className={ETIQUETA}>Costo ({simbolo})</label>
                         <InputPrecio
@@ -865,18 +865,18 @@ export function ProductoModal({ producto, categorias, onClose, onSave, sinStockI
                           className={CAMPO}
                         />
                       </div>
-                      <div className="col-span-3 -mt-1 empty:hidden">
-                        <AvisoMargen costo={precioCostoGlobal} venta={precioVentaGlobal} />
-                      </div>
-                      <div>
-                        <span className={ETIQUETA} aria-hidden="true">&nbsp;</span>
+                      <div className="col-span-2 sm:col-span-1">
+                        <span className="hidden sm:block text-xs mb-1" aria-hidden="true">&nbsp;</span>
                         <button
                           type="button"
                           onClick={aplicarPrecioGlobal}
-                          className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm hover:bg-blue-700 transition whitespace-nowrap"
+                          className="w-full sm:w-auto px-4 py-2 bg-blue-600 text-white rounded-lg text-sm hover:bg-blue-700 transition whitespace-nowrap"
                         >
                           Aplicar
                         </button>
+                      </div>
+                      <div className="col-span-full -mt-1 empty:hidden">
+                        <AvisoMargen costo={precioCostoGlobal} venta={precioVentaGlobal} />
                       </div>
                     </div>
                   ) : (
@@ -947,7 +947,7 @@ export function ProductoModal({ producto, categorias, onClose, onSave, sinStockI
           </div>
 
           {/* Pie fijo: siempre visible aunque el formulario tenga desplazamiento */}
-          <div className="flex gap-3 lg:justify-end px-6 py-3 border-t border-gray-100 bg-white rounded-b-2xl shrink-0">
+          <div className="flex gap-3 lg:justify-end px-4 sm:px-6 py-3 border-t border-gray-100 bg-white rounded-b-2xl shrink-0">
             <button data-cerrar
               type="button"
               onClick={onClose}
