@@ -96,10 +96,19 @@ export function imprimirEtiquetas(lista) {
   doc.open();
   doc.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Etiquetas</title><style>${ESTILO}</style></head><body>${paginas.join("")}</body></html>`);
   doc.close();
+  // Se quita recién al terminar de imprimir (en el celular o la tablet el
+  // cuadro de impresión no frena la página); por las dudas, al minuto igual
+  let quitado = false;
+  const quitar = () => {
+    if (quitado) return;
+    quitado = true;
+    iframe.remove();
+  };
+  iframe.contentWindow.addEventListener("afterprint", () => setTimeout(quitar, 500));
   setTimeout(() => {
     iframe.contentWindow.focus();
     iframe.contentWindow.print();
-    setTimeout(() => iframe.remove(), 1000);
+    setTimeout(quitar, 60000);
   }, 300);
   return paginas.length;
 }
