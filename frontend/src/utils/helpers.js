@@ -363,3 +363,8 @@ export function buscarEnProducto(producto, texto) {
     return [];
   return null;
 }
+
+// Precio cambiado a mano (venta u orden): distinto del de lista
+export function precioCambiado(valor, lista) {
+  return valor !== "" && valor != null && lista != null && Math.abs(Number(valor) - Number(lista)) > 0.005;
+}

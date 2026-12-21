@@ -207,6 +207,16 @@ async def caja_abierta_del_usuario(db, current_user):
     return await caja_propia(db, current_user)
 
 
+def limpiar_tipos(tipos: list) -> list:
+    """Tipos de reparación de una orden: el precio queda redondeado y el de
+    lista se guarda solo si se cambió a mano (para mostrar el original)."""
+    for t in tipos:
+        t["precio"] = redondear(t["precio"])
+        if t.get("precio_lista") is None or abs(t["precio_lista"] - t["precio"]) < 0.005:
+            t.pop("precio_lista", None)
+    return tipos
+
+
 @router.get("/")
 async def get_repairs(current_user: dict = Depends(get_current_user)):
     check_permission(current_user["role"], "reparaciones:read")
@@ -273,6 +283,7 @@ async def create_repair(repair: RepairCreate, current_user: dict = Depends(get_c
         validar_sucursal(data["sucursal"])
         if not puede_sucursal(current_user, data["sucursal"]):
             raise HTTPException(status_code=403, detail="No tenés acceso a esa sucursal")
+    data["tipos_reparacion"] = limpiar_tipos(data["tipos_reparacion"])
     precio_total = sum(t["precio"] for t in data["tipos_reparacion"])
     # Una orden nueva arranca en diagnóstico o, con presupuesto, ingresada (nunca más adelante)
     data["estado"] = "ingresada" if data["tipos_reparacion"] else "en_diagnostico"
@@ -374,6 +385,7 @@ async def update_repair(repair_id: str, repair: RepairUpdate, current_user: dict
 
     # Si se actualizan los tipos recalcular precio
     if "tipos_reparacion" in update_data:
+        update_data["tipos_reparacion"] = limpiar_tipos(update_data["tipos_reparacion"])
         precio_total = sum(t["precio"] for t in update_data["tipos_reparacion"])
         if precio_total < total_pagado - 0.01:
             raise HTTPException(status_code=400, detail="El nuevo presupuesto no puede ser menor a lo que el cliente ya pagó.")
@@ -589,7 +601,7 @@ async def editar_orden(repair_id: str, datos: RepairEdit, current_user: dict = D
     if not equipo["marca"] or not equipo["modelo"]:
         raise HTTPException(status_code=400, detail="Completá la marca y el modelo del equipo")
     fecha = validar_fecha_estimada(datos.fecha_estimada_entrega)
-    tipos = [t.model_dump() for t in datos.tipos_reparacion]
+    tipos = limpiar_tipos([t.model_dump() for t in datos.tipos_reparacion])
     precio_total = redondear(sum(t["precio"] for t in tipos))
     total_pagado = orden.get("total_pagado", 0) or 0
     if precio_total < total_pagado - 0.01:

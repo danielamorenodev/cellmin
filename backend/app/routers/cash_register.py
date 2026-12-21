@@ -109,6 +109,7 @@ async def detalle_caja(db, caja, usuario=None):
             "metodo_pago": m.get("metodo_pago", ""),
             "monto": m["monto"],
             "monto_usd": m.get("monto_usd"),
+            "notas": m.get("notas") or None,
             "fecha": m["fecha"]
         })
 

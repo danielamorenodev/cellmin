@@ -55,6 +55,7 @@ import {
   diasAtraso,
   mensajeError,
 } from "../utils/helpers";
+import PrecioEditable from "../components/ui/PrecioEditable";
 import ComboCrear from "../components/ui/ComboCrear";
 import { marcasService } from "../services/marcas.service";
 import { usePersonal } from "../hooks/usePersonal";
@@ -101,7 +102,7 @@ async function crearTipoEnElMomento(nombre, precio, setTipos) {
   }
 }
 
-function SelectorTipos({ tiposDisponibles, tiposSeleccionados, onToggle, onCrear }) {
+function SelectorTipos({ tiposDisponibles, tiposSeleccionados, onToggle, onCrear, onPrecio }) {
   const [busqueda, setBusqueda] = useState("");
   const [pagina, setPagina] = useState(1);
   // Alta rápida: nombre (lo buscado) y precio
@@ -166,7 +167,7 @@ function SelectorTipos({ tiposDisponibles, tiposSeleccionados, onToggle, onCrear
     pagina * POR_PAGINA,
   );
 
-  const precioTotal = tiposSeleccionados.reduce((acc, t) => acc + t.precio, 0);
+  const precioTotal = tiposSeleccionados.reduce((acc, t) => acc + (Number(t.precio) || 0), 0);
 
   return (
     <div className="space-y-3">
@@ -333,14 +334,24 @@ function SelectorTipos({ tiposDisponibles, tiposSeleccionados, onToggle, onCrear
       />
       {tiposSeleccionados.length > 0 && (
         <div className="bg-blue-50 rounded-xl p-3">
-          <div className="space-y-1 mb-2">
+          <div className={`${onPrecio ? "space-y-1.5" : "space-y-1"} mb-2`}>
             {tiposSeleccionados.map((t, i) => (
               <div
                 key={i}
-                className="flex justify-between text-xs text-blue-700"
+                className="flex flex-wrap justify-between items-center gap-x-2 gap-y-1 text-xs text-blue-700"
               >
-                <span>{t.nombre}</span>
-                <span className="font-medium">{formatCurrency(t.precio)}</span>
+                <span className="min-w-0 break-words">{t.nombre}</span>
+                {onPrecio ? (
+                  <PrecioEditable
+                    value={t.precio}
+                    lista={t.precio_lista}
+                    onChange={(v) => onPrecio(t.tipo_id, v)}
+                    etiqueta={t.nombre}
+                    className="ml-auto justify-end"
+                  />
+                ) : (
+                  <span className="font-medium">{formatCurrency(t.precio)}</span>
+                )}
               </div>
             ))}
           </div>
@@ -373,7 +384,9 @@ function NuevaReparacionModal({ onClose, onSave, cajaAbierta, userRol, orden = n
   // Cliente nuevo desde la orden: null = cerrado; texto = lo que se buscó
   const [nuevoCliente, setNuevoCliente] = useState(null);
   const [tiposSeleccionados, setTiposSeleccionados] = useState(() =>
-    (orden?.tipos_reparacion || []).map((t) => ({ tipo_id: t.tipo_id, nombre: t.nombre, precio: t.precio })),
+    (orden?.tipos_reparacion || []).map((t) => ({
+      tipo_id: t.tipo_id, nombre: t.nombre, precio: t.precio, precio_lista: t.precio_lista ?? t.precio,
+    })),
   );
   const [form, setForm] = useState(() =>
     edicion
@@ -503,12 +516,20 @@ function NuevaReparacionModal({ onClose, onSave, cajaAbierta, userRol, orden = n
           tipo_id: tipo.id,
           nombre: tipo.nombre,
           precio: tipo.precio,
+          precio_lista: tipo.precio,
         },
       ]);
     }
   };
 
-  const precioTotal = tiposSeleccionados.reduce((acc, t) => acc + t.precio, 0);
+  // Precio cambiado a mano para esta orden
+  const cambiarPrecioTipo = (tipoId, precio) =>
+    setTiposSeleccionados((actual) =>
+      actual.map((t) => (t.tipo_id === tipoId ? { ...t, precio } : t)),
+    );
+  const tipoSinPrecio = tiposSeleccionados.find((t) => t.precio === "" || t.precio == null);
+
+  const precioTotal = tiposSeleccionados.reduce((acc, t) => acc + (Number(t.precio) || 0), 0);
 
   // Si hay tipos seleccionados el estado pasa a ingresada, si no en_diagnostico
   const estadoFinal =
@@ -565,6 +586,10 @@ function NuevaReparacionModal({ onClose, onSave, cajaAbierta, userRol, orden = n
     e?.preventDefault();
     if (!form.cliente_id) {
       toast.error("Seleccioná un cliente");
+      return;
+    }
+    if (tipoSinPrecio) {
+      toast.error(`Falta el precio de ${tipoSinPrecio.nombre}`);
       return;
     }
     const errorEquipo = errorImei(form.equipo.imei);
@@ -963,6 +988,7 @@ function NuevaReparacionModal({ onClose, onSave, cajaAbierta, userRol, orden = n
                 tiposDisponibles={tiposDisponibles}
                 tiposSeleccionados={tiposSeleccionados}
                 onToggle={toggleTipo}
+                onPrecio={cambiarPrecioTipo}
                 onCrear={(nombre, precio) => crearTipoEnElMomento(nombre, precio, setTiposDisponibles)}
               />
             </div>
@@ -1231,8 +1257,8 @@ function NuevaReparacionModal({ onClose, onSave, cajaAbierta, userRol, orden = n
 function EditarTiposModal({ reparacion, tiposDisponibles, onClose, onSave }) {
   // Copia local: los tipos creados en el momento se suman a la lista
   const [tipos, setTipos] = useState(tiposDisponibles);
-  const [tiposSeleccionados, setTiposSeleccionados] = useState(
-    reparacion.tipos_reparacion || [],
+  const [tiposSeleccionados, setTiposSeleccionados] = useState(() =>
+    (reparacion.tipos_reparacion || []).map((t) => ({ ...t, precio_lista: t.precio_lista ?? t.precio })),
   );
   const [loading, setLoading] = useState(false);
 
@@ -1249,16 +1275,28 @@ function EditarTiposModal({ reparacion, tiposDisponibles, onClose, onSave }) {
           tipo_id: tipo.id,
           nombre: tipo.nombre,
           precio: tipo.precio,
+          precio_lista: tipo.precio,
         },
       ]);
     }
   };
 
-  const precioTotal = tiposSeleccionados.reduce((acc, t) => acc + t.precio, 0);
+  // Precio cambiado a mano para esta orden
+  const cambiarPrecioTipo = (tipoId, precio) =>
+    setTiposSeleccionados((actual) =>
+      actual.map((t) => (t.tipo_id === tipoId ? { ...t, precio } : t)),
+    );
+  const tipoSinPrecio = tiposSeleccionados.find((t) => t.precio === "" || t.precio == null);
+
+  const precioTotal = tiposSeleccionados.reduce((acc, t) => acc + (Number(t.precio) || 0), 0);
 
   const handleSubmit = async () => {
     if (tiposSeleccionados.length === 0) {
       toast.error("Seleccioná al menos un tipo");
+      return;
+    }
+    if (tipoSinPrecio) {
+      toast.error(`Falta el precio de ${tipoSinPrecio.nombre}`);
       return;
     }
     setLoading(true);
@@ -1289,6 +1327,7 @@ function EditarTiposModal({ reparacion, tiposDisponibles, onClose, onSave }) {
             tiposDisponibles={tipos}
             tiposSeleccionados={tiposSeleccionados}
             onToggle={toggleTipo}
+            onPrecio={cambiarPrecioTipo}
             onCrear={(nombre, precio) => crearTipoEnElMomento(nombre, precio, setTipos)}
           />
 
@@ -2161,8 +2200,13 @@ function FilaReparacion({
                         className="flex justify-between text-xs text-gray-600 py-1 border-b border-gray-50"
                       >
                         <span>{t.nombre}</span>
-                        <span className="font-medium">
+                        <span className="font-medium text-right">
                           {formatCurrency(t.precio)}
+                          {t.precio_lista != null && (
+                            <span className="block font-normal text-gray-400" title="El precio se cambió en la orden">
+                              Lista: <span className="line-through">{formatCurrency(t.precio_lista)}</span>
+                            </span>
+                          )}
                         </span>
                       </div>
                     ))}

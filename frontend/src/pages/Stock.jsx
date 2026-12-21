@@ -4,10 +4,14 @@ import SelectorProducto from "../components/ui/SelectorProducto";
 import {
   ArrowDownCircle,
   ArrowUpCircle,
+  Eye,
   Plus,
   RefreshCw,
   Search,
+  StickyNote,
+  X,
 } from "lucide-react";
+import MenuAcciones from "../components/ui/MenuAcciones";
 import { stockService } from "../services/stock.service";
 import { productosService } from "../services/productos.service";
 import toast from "react-hot-toast";
@@ -229,7 +233,7 @@ function MovimientoModal({ onClose, onSave, productoInicial = null, sucursalInic
 
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Notas
+                  Nota interna
                 </label>
                 <textarea
                   value={form.notas}
@@ -264,10 +268,85 @@ function MovimientoModal({ onClose, onSave, productoInicial = null, sucursalInic
 
 // Inventario → Movimientos: historial de entradas y salidas de stock y
 // ajustes manuales (rotura, pérdida, conteo)
+// Etiqueta de color del tipo de movimiento (entrada, salida o ajuste)
+function TipoMovimiento({ tipo }) {
+  const estilo =
+    tipo === "entrada"
+      ? "bg-green-100 text-green-700"
+      : tipo === "salida"
+        ? "bg-red-100 text-red-700"
+        : "bg-yellow-100 text-yellow-700";
+  return (
+    <span className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-medium ${estilo}`}>
+      {tipo === "entrada" ? (
+        <ArrowUpCircle size={12} />
+      ) : tipo === "salida" ? (
+        <ArrowDownCircle size={12} />
+      ) : (
+        <RefreshCw size={12} />
+      )}
+      {tipo === "entrada" ? "Entrada" : tipo === "salida" ? "Salida" : "Ajuste"}
+    </span>
+  );
+}
+
+// Detalle de un movimiento de stock, con la nota interna completa
+function DetalleMovimientoModal({ movimiento: m, producto, onClose }) {
+  const filas = [
+    ["Producto", `${producto?.nombre || "Producto eliminado"}${m.variante_nombre ? ` — ${m.variante_nombre}` : ""}`],
+    ["Sucursal", nombreSucursal(m.sucursal || "sucursal_1")],
+    ["Cantidad", m.cantidad],
+    ["Motivo", MOTIVOS_STOCK[m.motivo] || m.motivo],
+    ["Fecha", m.fecha ? formatDateTime(m.fecha) : "-"],
+    ["Registrado por", m.usuario_nombre || "-"],
+  ];
+  return (
+    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+      <div className="bg-white rounded-2xl w-full max-w-md shadow-xl max-h-[90vh] flex flex-col" role="dialog" aria-labelledby="titulo-mov">
+        <div className="flex items-center justify-between gap-3 px-6 py-4 border-b border-gray-100">
+          <div className="flex items-center gap-2">
+            <h2 id="titulo-mov" className="text-lg font-semibold text-gray-800">Movimiento de stock</h2>
+            <TipoMovimiento tipo={m.tipo} />
+          </div>
+          <button type="button" data-cerrar onClick={onClose} aria-label="Cerrar" className="p-1 text-gray-400 hover:text-gray-600">
+            <X size={20} />
+          </button>
+        </div>
+        <div className="px-6 py-4 space-y-4 overflow-y-auto">
+          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
+            {filas.map(([k, v]) => (
+              <div key={k} className="contents">
+                <dt className="text-gray-500">{k}</dt>
+                <dd className="text-gray-800 break-words">{v}</dd>
+              </div>
+            ))}
+          </dl>
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wide text-gray-500 mb-1">Nota interna</p>
+            {m.notas ? (
+              <p className="text-sm text-gray-800 whitespace-pre-wrap break-words bg-amber-50 border border-amber-100 rounded-lg px-3 py-2">
+                {m.notas}
+              </p>
+            ) : (
+              <p className="text-sm text-gray-400">Sin nota.</p>
+            )}
+          </div>
+        </div>
+        <div className="px-6 py-3 border-t border-gray-100 flex sm:justify-end">
+          <button type="button" onClick={onClose} className="w-full sm:w-44 py-2 border border-gray-300 text-gray-700 rounded-lg text-sm hover:bg-gray-50 transition">
+            Cerrar
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function Stock() {
   const [productos, setProductos] = useState([]);
   const [movimientos, setMovimientos] = useState([]);
   const [showModal, setShowModal] = useState(false);
+  const [detalleMov, setDetalleMov] = useState(null);
   const { user } = useAuth();
   const [productoMovimiento, setProductoMovimiento] = useState(null);
   const sucursal = "";
@@ -496,6 +575,7 @@ export default function Stock() {
                   <ThOrdenable campo="cantidad" tabla={tablaMov} className="px-6 py-3">Cantidad</ThOrdenable>
                   <ThOrdenable campo="motivo" tabla={tablaMov} className="px-6 py-3">Motivo</ThOrdenable>
                   <ThOrdenable campo="fecha" tabla={tablaMov} className="px-6 py-3">Fecha</ThOrdenable>
+                  <th className="col-acc px-6 py-3 text-xs font-medium text-gray-500 uppercase">Acciones</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-50">
@@ -508,28 +588,7 @@ export default function Stock() {
                   return (
                     <tr key={i} className="hover:bg-gray-50 transition-[background-color]">
                       <td className="col-centro px-6 py-4">
-                        <span
-                          className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-medium ${
-                            m.tipo === "entrada"
-                              ? "bg-green-100 text-green-700"
-                              : m.tipo === "salida"
-                                ? "bg-red-100 text-red-700"
-                                : "bg-yellow-100 text-yellow-700"
-                          }`}
-                        >
-                          {m.tipo === "entrada" ? (
-                            <ArrowUpCircle size={12} />
-                          ) : m.tipo === "salida" ? (
-                            <ArrowDownCircle size={12} />
-                          ) : (
-                            <RefreshCw size={12} />
-                          )}
-                          {m.tipo === "entrada"
-                            ? "Entrada"
-                            : m.tipo === "salida"
-                              ? "Salida"
-                              : "Ajuste"}
-                        </span>
+                        <TipoMovimiento tipo={m.tipo} />
                       </td>
                       <td className="px-6 py-4 text-sm text-gray-700">
                         <span className="font-medium">
@@ -550,9 +609,17 @@ export default function Stock() {
                       </td>
                       <td className="px-6 py-4 text-sm text-gray-600">
                         {motivoLabel}
+                        {m.notas && (
+                          <StickyNote size={13} className="inline ml-1.5 -mt-0.5 text-amber-500" aria-label="Tiene nota interna">
+                            <title>Tiene nota interna</title>
+                          </StickyNote>
+                        )}
                       </td>
                       <td className="col-centro px-6 py-4 text-sm text-gray-500">
                         {m.fecha ? formatDateTime(m.fecha) : "-"}
+                      </td>
+                      <td className="col-acc px-6 py-4">
+                        <MenuAcciones acciones={[{ label: "Ver detalle", icono: <Eye size={14} />, onClick: () => setDetalleMov(m) }]} />
                       </td>
                     </tr>
                   );
@@ -560,7 +627,7 @@ export default function Stock() {
                 {movimientos.length === 0 && (
                   <tr>
                     <td
-                      colSpan={6}
+                      colSpan={7}
                       className="px-6 py-12 text-center text-gray-500"
                     >
                       No hay movimientos registrados
@@ -588,28 +655,7 @@ export default function Stock() {
                     className="bg-white rounded-2xl p-4 shadow-sm border border-gray-100"
                   >
                     <div className="flex items-center justify-between mb-2">
-                      <span
-                        className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-medium ${
-                          m.tipo === "entrada"
-                            ? "bg-green-100 text-green-700"
-                            : m.tipo === "salida"
-                              ? "bg-red-100 text-red-700"
-                              : "bg-yellow-100 text-yellow-700"
-                        }`}
-                      >
-                        {m.tipo === "entrada" ? (
-                          <ArrowUpCircle size={12} />
-                        ) : m.tipo === "salida" ? (
-                          <ArrowDownCircle size={12} />
-                        ) : (
-                          <RefreshCw size={12} />
-                        )}
-                        {m.tipo === "entrada"
-                          ? "Entrada"
-                          : m.tipo === "salida"
-                            ? "Salida"
-                            : "Ajuste"}
-                      </span>
+                      <TipoMovimiento tipo={m.tipo} />
                       <span className="text-sm font-bold text-gray-800">
                         x{m.cantidad}
                       </span>
@@ -626,9 +672,23 @@ export default function Stock() {
                     <p className="text-xs text-gray-500 mt-1">
                       {nombreSucursal(m.sucursal || "sucursal_1")} · {motivoLabel}
                     </p>
-                    <p className="text-xs text-gray-500 mt-1">
-                      {m.fecha ? formatDateTime(m.fecha) : "-"}
-                    </p>
+                    <div className="flex items-center justify-between gap-2 mt-1">
+                      <p className="text-xs text-gray-500">
+                        {m.fecha ? formatDateTime(m.fecha) : "-"}
+                        {m.notas && (
+                          <span className="inline-flex items-center gap-1 ml-2 text-amber-600">
+                            <StickyNote size={12} /> Con nota
+                          </span>
+                        )}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => setDetalleMov(m)}
+                        className="inline-flex items-center gap-1 text-xs text-blue-600 font-medium"
+                      >
+                        <Eye size={13} /> Ver detalle
+                      </button>
+                    </div>
                   </div>
                 );
               })
@@ -641,6 +701,14 @@ export default function Stock() {
             paginaActual={tablaMov.pagina}
             onChange={tablaMov.setPagina}
           />
+
+      {detalleMov && (
+        <DetalleMovimientoModal
+          movimiento={detalleMov}
+          producto={productos.find((p) => p.id === detalleMov.producto_id)}
+          onClose={() => setDetalleMov(null)}
+        />
+      )}
 
       {showModal && (
         <MovimientoModal

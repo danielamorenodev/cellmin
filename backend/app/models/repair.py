@@ -29,6 +29,8 @@ class TipoReparacionItem(BaseModel):
     tipo_id: str
     nombre: str
     precio: float = Field(ge=0)
+    # Precio de la lista de tipos cuando se cambió a mano en la orden
+    precio_lista: Optional[float] = Field(default=None, ge=0)
 
 class Pago(BaseModel):
     monto: float

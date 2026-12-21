@@ -282,6 +282,13 @@ async def preparar_items(db, items, sucursal) -> list:
             stock = stock_en(producto, sucursal)
             nombre = producto["nombre"]
 
+        # Precio cambiado a mano en la venta: pasa a ser el precio de lista de
+        # esta venta (los descuentos y recargos del medio de pago van sobre él)
+        precio_lista = None
+        editado = getattr(item, "precio_editado", None)
+        if editado is not None and abs(redondear(editado) - redondear(precio)) > 0.005:
+            precio_lista, precio = precio, redondear(editado)
+
         clave = (item.producto_id, item.variante_nombre)
         pedidos[clave] = pedidos.get(clave, 0) + item.cantidad
         stock_por_clave[clave] = stock
@@ -297,6 +304,8 @@ async def preparar_items(db, items, sucursal) -> list:
             # Costo al momento de la venta: la rentabilidad no cambia si después sube el costo
             "precio_costo": costo,
         }
+        if precio_lista is not None:
+            final["precio_lista"] = precio_lista  # el del producto, antes de cambiarlo
         if producto.get("sin_descuento_medio"):
             final["sin_descuento"] = True  # no lleva descuento por medio de pago
 

@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import InputNumero from "../components/ui/InputNumero";
 import {
+  StickyNote,
   Check,
   ArrowLeft,
   ChevronDown,
@@ -782,7 +783,7 @@ function MovimientoModal({ onClose, onSave }) {
           </div>
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">
-              Notas
+              Nota interna
             </label>
             <textarea
               value={form.notas}
@@ -1451,6 +1452,12 @@ export default function Caja() {
                               </td>
                               <td className="px-6 py-3 text-sm text-gray-700">
                                 {m.descripcion}
+                                {m.notas && (
+                                  <span className="flex items-start gap-1 mt-0.5 text-xs text-amber-700 whitespace-pre-wrap break-words">
+                                    <StickyNote size={12} className="mt-0.5 shrink-0" />
+                                    {m.notas}
+                                  </span>
+                                )}
                               </td>
                               <td className="px-6 py-3 text-sm text-gray-600">
                                 {m.metodo_pago && m.metodo_pago.includes(":")
@@ -1510,6 +1517,12 @@ export default function Caja() {
                             <p className="text-sm text-gray-700">
                               {m.descripcion}
                             </p>
+                            {m.notas && (
+                                  <span className="flex items-start gap-1 mt-0.5 text-xs text-amber-700 whitespace-pre-wrap break-words">
+                                    <StickyNote size={12} className="mt-0.5 shrink-0" />
+                                    {m.notas}
+                                  </span>
+                            )}
                             <p className="text-xs text-gray-500">
                               {m.fecha ? formatDateTime(m.fecha) : "-"}
                             </p>
@@ -1737,6 +1750,21 @@ export default function Caja() {
                       </div>
                     )}
 
+                    {(c.notas || c.notas_cierre) && (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        {[["Nota de apertura", c.notas], ["Nota de cierre", c.notas_cierre]]
+                          .filter(([, texto]) => texto)
+                          .map(([titulo, texto]) => (
+                            <div key={titulo} className="bg-amber-50 border border-amber-100 rounded-xl p-3">
+                              <p className="flex items-center gap-1 text-xs text-amber-700 mb-0.5">
+                                <StickyNote size={12} /> {titulo}
+                              </p>
+                              <p className="text-sm text-gray-800 whitespace-pre-wrap break-words">{texto}</p>
+                            </div>
+                          ))}
+                      </div>
+                    )}
+
                     {c.movimientos?.length > 0 && (
                       <div>
                         <p className="text-sm font-medium text-gray-700 mb-2">
@@ -1775,6 +1803,12 @@ export default function Caja() {
                                     </span>
                                   )}
                                   {m.motivo}
+                                  {m.notas && (
+                                  <span className="flex items-start gap-1 mt-0.5 text-xs text-amber-700 whitespace-pre-wrap break-words">
+                                    <StickyNote size={12} className="mt-0.5 shrink-0" />
+                                    {m.notas}
+                                  </span>
+                                )}
                                 </td>
                                 <td
                                   className={`col-num px-3 py-2 font-medium ${m.tipo === "ingreso" ? "text-green-700" : "text-red-600"}`}

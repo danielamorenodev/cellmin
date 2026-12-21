@@ -28,7 +28,12 @@ async def get_stock(
         filtro["fecha"] = {"$gte": inicio, "$lte": fin}
     limite = max(1, min(limite, 20000))
     movements = await db.stock_movimientos.find(filtro).sort("fecha", -1).limit(limite).to_list(None)
-    return [{**m, "_id": str(m["_id"])} for m in movements]
+    # Nombre de quien hizo cada movimiento (para ver el detalle)
+    ids = {m.get("usuario_id") for m in movements if ObjectId.is_valid(m.get("usuario_id") or "")}
+    usuarios = await db.usuarios.find({"_id": {"$in": [ObjectId(i) for i in ids]}}, {"nombre": 1}).to_list(None)
+    nombres = {str(u["_id"]): u.get("nombre", "") for u in usuarios}
+    return [{**m, "_id": str(m["_id"]), "usuario_nombre": nombres.get(m.get("usuario_id"), "")}
+            for m in movements]
 
 @router.get("/productos")
 async def get_stock_productos(current_user: dict = Depends(get_current_user)):

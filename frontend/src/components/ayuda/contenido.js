@@ -98,7 +98,7 @@ export const GUIAS = [
           "En **Características**, si el producto tiene colores o capacidades, marcá **Tiene variantes** (cada variante con un nombre distinto: no se pueden repetir, aunque cambien mayúsculas o espacios). Si es un celular, dejá marcada **Pedir el IMEI al venderlo** (se marca sola si la categoría es de celulares). El IMEI no se carga acá: se pide en cada venta, uno por unidad.",
           "En **Precios**, elegí la moneda del precio. Si el precio de venta queda por debajo del costo, aparece un aviso con cuánto se pierde por unidad y al guardar se pide confirmar. **Pesos (fijo)**: el precio no cambia cuando sube el dólar (fundas, vidrios, cargadores). **Dólares (sigue al dólar)**: se carga en US$ y el precio en pesos se actualiza solo cada vez que se carga un valor nuevo del dólar; en el listado esos productos llevan la etiqueta **US$**. Con variantes, podés marcar **Mismo precio para todas las variantes** y presionar **Aplicar**.",
           "En **Inventario**, completá la tabla de cada sucursal: el **stock inicial** es la cantidad con la que empieza el producto y el **stock mínimo** es el número en el que el sistema avisa que hay que reponer (0 = sin aviso). Con variantes, cada una tiene su propia tabla.",
-          "Presioná **Guardar**."
+          "Presioná **Crear**. Si querés las etiquetas con código de barras en el momento, presioná **Crear e imprimir etiquetas**: se crea el producto y se abre la impresión de etiquetas (ver «Imprimir etiquetas con código de barras»)."
         ]
       },
       {
@@ -209,8 +209,34 @@ export const GUIAS = [
           "En **Inventario → Movimientos**, presioná **Ajuste de stock**.",
           "Elegí la sucursal y buscá el producto por nombre o **escaneá su código de barras** (la lista muestra 4 por página, con el stock de cada uno). El elegido se ve a la derecha, arriba de los datos del movimiento (en el celular, arriba del buscador). Si tiene variantes, tocá el producto y elegí la variante; si escaneás el código de una variante, queda elegida directamente.",
           "Elegí el tipo: entrada, salida o ajuste. Un ajuste reemplaza la cantidad actual por la que cargues.",
-          "Elegí el motivo (por ejemplo, “Conteo de inventario”) y confirmá. En la misma pantalla está el historial de todos los movimientos: ingresos, ventas, remitos y ajustes."
+          "Elegí el motivo (por ejemplo, “Conteo de inventario”). Si querés dejar una aclaración (por qué se rompió, quién lo contó), escribila en **Nota interna**. Confirmá.",
+          "En la misma pantalla está el historial de todos los movimientos: ingresos, ventas, remitos y ajustes. Los que tienen nota llevan un ícono amarillo; en sus acciones (los tres puntitos), **Ver detalle** muestra el movimiento completo con la nota y quién lo registró."
         ]
+      }
+    ]
+  },
+  {
+    "id": "4-imprimir-etiquetas",
+    "capitulo": "Depósito",
+    "titulo": "Imprimir etiquetas con código de barras",
+    "perfiles": [
+      "deposito",
+      "administrador",
+      "cajero",
+      "vendedor"
+    ],
+    "ruta": "/productos",
+    "bloques": [
+      {
+        "pasos": [
+          "En **Inventario → Productos y stock**, abrí las acciones del producto (los tres puntitos) y elegí **Imprimir etiquetas**. Al crear un producto nuevo, también podés usar **Crear e imprimir etiquetas**.",
+          "Elegí **cuántas etiquetas** imprimir. Si el producto tiene variantes, aparece una fila por variante (cada una con su código): poné 0 en las que no quieras.",
+          "Arriba ves cómo queda la etiqueta: el nombre del producto (y la variante) y el código de barras con su número.",
+          "Presioná **Imprimir**. En el cuadro de impresión elegí la impresora de etiquetas, el papel de **62 × 29 mm**, márgenes **Ninguno** y escala **100 %**. Cada etiqueta sale en una etiqueta del rollo."
+        ]
+      },
+      {
+        "texto": "Si un producto no tiene código de barras, editalo y presioná **Generar interno** (o dejalo vacío y guardá: se genera solo). Se imprimen hasta 300 etiquetas por vez."
       }
     ]
   },
@@ -247,6 +273,7 @@ export const GUIAS = [
         "pasos": [
           "Entrá a **Ventas** y presioná **Nueva venta** (o usá el acceso **Nueva venta** de Inicio). El administrador que no abrió una caja vende en la caja abierta de la sucursal que elija arriba (si hay una sola abierta, ya queda elegida): el dinero entra en la caja de esa sucursal y la venta queda a su nombre. Si la caja está cerrada, aparece el aviso **Abrí la caja para vender** con el botón **Abrir caja**: al abrirla, el sistema vuelve solo a Ventas con la venta lista para cargar.",
           "Escaneá el producto con el lector o buscalo por nombre: ves el stock de tu sucursal. Repetí para cada producto.",
+          "Si hace falta, **cambiá el precio** de un producto en el carrito: tocá el precio, escribí el nuevo y listo. El precio de lista queda tachado al lado, con un botón para volver a él. El precio nuevo es el precio de lista de esa venta: el descuento o recargo del medio de pago se calcula sobre él. En el detalle de la venta queda anotado el precio de lista original. Cualquiera que pueda vender puede cambiarlo.",
           "Si vendés un celular, debajo aparece el campo **IMEI**: escanealo de la caja o del equipo, o escribí los 15 números (en el celular se ve marcando *#06#). Si llevás dos unidades, aparece un campo por cada una. El campo se pone verde cuando el IMEI es válido; sin todos los IMEI no se puede confirmar la venta.",
           "En **Cliente**, buscalo por nombre, teléfono o DNI (o dejá **Consumidor final**). Si no está cargado, crealo sin salir de la venta con **+ Nuevo cliente** o, en el buscador, con **Crear cliente «…»** (se completa con lo que escribiste); queda elegido en la venta. Si el cliente tiene **saldo a favor**, el sistema pregunta si lo usa: se resta del total.",
           "En **Vendió**, dejá tu nombre o elegí el vendedor que atendió al cliente.",
@@ -309,8 +336,8 @@ export const GUIAS = [
       {
         "pasos": [
           "En **Caja**, elegí registrar un movimiento.",
-          "Indicá si es ingreso o egreso, el medio de pago, el monto y el motivo (por ejemplo, “pago de flete”).",
-          "Guardá y confirmá en la pregunta «¿Estás seguro…?»."
+          "Indicá si es ingreso o egreso, el medio de pago, el monto y el motivo (por ejemplo, “pago de flete”). Si querés, agregá una **Nota interna** (por ejemplo, dónde quedó el comprobante).",
+          "Guardá y confirmá en la pregunta «¿Estás seguro…?». La nota se ve debajo del movimiento, en la caja y en el historial de cajas (ahí también se ven las notas de apertura y de cierre)."
         ]
       }
     ]
@@ -413,7 +440,7 @@ export const GUIAS = [
         "pasos": [
           "Revisá que un cajero haya abierto la caja de tu sucursal; si no, el sistema te pide que la abran.",
           "Si trabajás en las dos sucursales, elegí en cuál vendés en el selector que está arriba de **Nueva venta**.",
-          "Seguí los mismos pasos que el cajero (capítulo 5). En **Vendió** aparece tu nombre: así la venta queda a tu cargo en los reportes."
+          "Seguí los mismos pasos que el cajero (capítulo 5). En **Vendió** aparece tu nombre: así la venta queda a tu cargo en los reportes. También podés cambiar el precio de un producto en el carrito (el de lista queda anotado en la venta)."
         ]
       },
       {
@@ -463,6 +490,7 @@ export const GUIAS = [
           "Buscá la marca y el modelo en sus barras. Si no están, aparece **Crear «…»** para agregarlos en el momento (el modelo se habilita después de elegir la marca). Cargá el IMEI (15 números; se ve marcando *#06#; si no se puede ver, dejalo vacío) y la falla que cuenta el cliente.",
           "Si el equipo tiene bloqueo, indicá el tipo (patrón, PIN o contraseña). Si es un patrón, dibujalo en la cuadrícula.",
           "Si sabés qué reparación necesita, elegí uno o más tipos: el presupuesto se calcula solo. Si el tipo no existe, tocá **+ Nuevo tipo de reparación** (o escribilo en el buscador y presioná **Crear tipo de reparación «…»**): cargá el nombre y el precio y presioná **Crear y elegir** (queda guardado para las próximas órdenes). Si no sabés todavía qué tiene, dejalo vacío y la orden queda “En diagnóstico”.",
+          "Si a este cliente le cobrás otro precio, cambialo en el resumen de las reparaciones elegidas: tocá el precio y escribí el nuevo (el de la lista queda tachado al lado, con un botón para volver a él). Solo cambia en esta orden; en el detalle de la orden queda anotado el precio de lista.",
           "Revisá los días de garantía (90 por defecto). Si el cliente deja seña, marcá **Cobrar seña ahora** e ingresá lo que paga: con el descuento de su medio, la seña cubre algo más del total (por ejemplo, $ 9.000 en efectivo, con **Aplicar descuento en efectivo** marcado y −10 %, cubren $ 10.000), y el resumen muestra el saldo que queda.",
           "Si querés mandarle la orden al cliente, marcá **Enviar la orden por WhatsApp al cliente** (y, si está configurado, **Enviar la orden por email**).",
           "Guardá. Se imprime la orden: con WhatsApp, la copia del cliente va por mensaje y **siempre se imprime la copia del técnico**. Se abre WhatsApp con el número del cliente y el mensaje listo: solo falta tocar enviar."
@@ -719,6 +747,10 @@ export const GUIAS = [
 ];
 
 export const PROBLEMAS = [
+  [
+    "La etiqueta sale cortada, chica o en dos etiquetas.",
+    "En el cuadro de impresión revisá: la impresora de etiquetas elegida, el papel de 62 × 29 mm (en «Más opciones» o en las preferencias de la impresora), márgenes «Ninguno», escala 100 % y sin encabezados ni pies de página. Si la impresora tiene otro tamaño de etiqueta cargado, cambiá el rollo o avisale al administrador."
+  ],
   [
     "El lector de códigos de barras no encuentra el producto.",
     "Hacé click en el buscador antes de escanear. Después de cada escaneo el código queda marcado, así el siguiente lo reemplaza (no hace falta borrarlo). Si avisa «No hay ningún producto con el código…», ese código no está cargado: revisá en **Productos y stock** que el producto (o su variante) tenga ese código. Se encuentran también los códigos con letras."

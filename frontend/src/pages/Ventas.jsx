@@ -45,7 +45,8 @@ import {
   nombreSucursal,
   parsearMetodoPago,
   stockEn,
-  MEDIOS_UNICOS, mensajeError, fechaLocal, SUCURSALES, coincideCodigo, normalCodigo } from "../utils/helpers";
+  MEDIOS_UNICOS, mensajeError, fechaLocal, SUCURSALES, coincideCodigo, normalCodigo, precioCambiado } from "../utils/helpers";
+import PrecioEditable from "../components/ui/PrecioEditable";
 import CamposTarjeta from "../components/ui/CamposTarjeta";
 import CasillaDescuento from "../components/ui/CasillaDescuento";
 import {
@@ -322,7 +323,7 @@ function NuevaVentaModal({ onClose, onSave, sucursal }) {
             ? {
                 ...item,
                 cantidad: item.cantidad + 1,
-                subtotal: (item.cantidad + 1) * item.precio_unitario,
+                subtotal: (item.cantidad + 1) * (Number(item.precio_unitario) || 0),
                 imeis: ajustarImeis(item, item.cantidad + 1),
               }
             : item,
@@ -342,6 +343,7 @@ function NuevaVentaModal({ onClose, onSave, sucursal }) {
           nombre_base: producto.nombre,
           cantidad: 1,
           precio_unitario: precio,
+          precio_lista: precio,
           subtotal: precio,
           stock_disponible: stockDisponible,
           pide_imei: !!producto.pide_imei,
@@ -398,13 +400,24 @@ function NuevaVentaModal({ onClose, onSave, sucursal }) {
           ? {
               ...i,
               cantidad,
-              subtotal: cantidad * i.precio_unitario,
+              subtotal: cantidad * (Number(i.precio_unitario) || 0),
               imeis: ajustarImeis(i, cantidad),
             }
           : i,
       ),
     );
   };
+
+  // Precio cambiado a mano para esta venta: pasa a ser su precio de lista
+  // (el descuento o recargo del medio de pago se calcula sobre él)
+  const cambiarPrecio = (key, valor) =>
+    setCarrito((actual) =>
+      actual.map((i) =>
+        i.key === key
+          ? { ...i, precio_unitario: valor, subtotal: (Number(valor) || 0) * i.cantidad }
+          : i,
+      ),
+    );
 
   const fijarCantidad = (key, texto) => {
     const n = parseInt(texto, 10);
@@ -588,6 +601,11 @@ function NuevaVentaModal({ onClose, onSave, sucursal }) {
       toast.error(problemaImei);
       return;
     }
+    const sinPrecio = carrito.find((i) => !(Number(i.precio_unitario) > 0));
+    if (sinPrecio) {
+      toast.error(`Falta el precio de ${sinPrecio.nombre_producto}`);
+      return;
+    }
     if (!puedeConfirmar) {
       toast.error("Revisá el pago: no coincide con el total a cobrar");
       return;
@@ -650,6 +668,9 @@ function NuevaVentaModal({ onClose, onSave, sucursal }) {
           cantidad: item.cantidad,
           precio_unitario: item.precio_unitario,
           subtotal: item.subtotal,
+          ...(precioCambiado(item.precio_unitario, item.precio_lista)
+            ? { precio_editado: item.precio_unitario }
+            : {}),
           ...(item.pide_imei ? { imeis: item.imeis } : {}),
         })),
       };
@@ -821,10 +842,15 @@ function NuevaVentaModal({ onClose, onSave, sucursal }) {
                       {item.variante_nombre && (
                         <p className="text-xs text-gray-600 break-words">{item.variante_nombre}</p>
                       )}
-                      <p className="text-xs text-gray-500">
-                        {formatCurrency(item.precio_unitario)} c/u · stock{" "}
-                        {item.stock_disponible}
-                      </p>
+                      <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 mt-1 text-xs text-gray-500">
+                        <PrecioEditable
+                          value={item.precio_unitario}
+                          lista={item.precio_lista}
+                          onChange={(v) => cambiarPrecio(item.key, v)}
+                          etiqueta={item.nombre_producto}
+                        />
+                        <span>c/u · stock {item.stock_disponible}</span>
+                      </div>
                     </div>
                     <div className="flex items-center gap-1">
                       <button

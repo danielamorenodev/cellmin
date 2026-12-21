@@ -6,6 +6,7 @@ import InputPrecio, { SelectorMoneda } from "../components/ui/InputPrecio";
 import { categoriasService } from "../services/categorias.service";
 import { useState, useEffect } from "react";
 import {
+  Printer,
   Filter,
   Plus,
   PackagePlus,
@@ -27,6 +28,7 @@ import {
   Info,
 } from "lucide-react";
 import MenuAcciones from "../components/ui/MenuAcciones";
+import EtiquetasModal from "../components/ui/EtiquetasModal";
 import { productosService } from "../services/productos.service";
 import toast from "react-hot-toast";
 import { confirmar } from "../utils/confirmar";
@@ -430,7 +432,7 @@ function precioComunDe(producto) {
   return iguales ? { costo: costo ?? "", venta } : null;
 }
 
-export function ProductoModal({ producto, categorias, onClose, onSave, sinStockInicial = false }) {
+export function ProductoModal({ producto, categorias, onClose, onSave, sinStockInicial = false, permitirImprimir = false }) {
   const [form, setForm] = useState({
     nombre: producto?.nombre || "",
     descripcion: producto?.descripcion || "",
@@ -548,6 +550,8 @@ export function ProductoModal({ producto, categorias, onClose, onSave, sinStockI
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    // "Crear e imprimir": después de crear se abre la impresión de etiquetas
+    const imprimir = e.nativeEvent?.submitter?.dataset?.imprimir === "1";
     if (!form.categoria_id) {
       toast.error("Seleccioná una categoría");
       return;
@@ -678,7 +682,7 @@ export function ProductoModal({ producto, categorias, onClose, onSave, sinStockI
       } else {
         const creado = await productosService.create(data);
         toast.success(`Producto «${creado?.nombre || data.nombre}» creado`);
-        onSave(creado);
+        onSave(creado, imprimir);
         return;
       }
       onSave();
@@ -947,7 +951,7 @@ export function ProductoModal({ producto, categorias, onClose, onSave, sinStockI
           </div>
 
           {/* Pie fijo: siempre visible aunque el formulario tenga desplazamiento */}
-          <div className="flex gap-3 lg:justify-end px-4 sm:px-6 py-3 border-t border-gray-100 bg-white rounded-b-2xl shrink-0">
+          <div className="flex flex-wrap gap-3 lg:justify-end px-4 sm:px-6 py-3 border-t border-gray-100 bg-white rounded-b-2xl shrink-0">
             <button data-cerrar
               type="button"
               onClick={onClose}
@@ -960,8 +964,18 @@ export function ProductoModal({ producto, categorias, onClose, onSave, sinStockI
               disabled={loading}
               className="flex-1 lg:flex-none lg:w-44 py-2 bg-blue-600 text-white rounded-lg text-sm hover:bg-blue-700 disabled:bg-blue-400 transition"
             >
-              {loading ? "Guardando..." : "Guardar"}
+              {loading ? "Guardando..." : producto ? "Guardar" : "Crear"}
             </button>
+            {!producto && permitirImprimir && (
+              <button
+                type="submit"
+                data-imprimir="1"
+                disabled={loading}
+                className="basis-full lg:basis-auto lg:w-56 inline-flex items-center justify-center gap-1.5 py-2 bg-gray-800 text-white rounded-lg text-sm hover:bg-gray-900 disabled:bg-gray-500 transition"
+              >
+                <Printer size={16} /> Crear e imprimir etiquetas
+              </button>
+            )}
           </div>
         </form>
       </div>
@@ -969,9 +983,11 @@ export function ProductoModal({ producto, categorias, onClose, onSave, sinStockI
   );
 }
 
-function accionesProducto({ producto, onEdit, onDelete, onToggleDetalle, expandido }) {
+// Acciones de un producto. Editar y desactivar, solo quien puede editar;
+// ver el detalle e imprimir etiquetas, todos.
+function accionesProducto({ producto, onEdit, onDelete, onToggleDetalle, expandido, onEtiquetas, puedeEditar = true }) {
   return [
-    {
+    puedeEditar && {
       label: "Editar",
       icono: <Edit size={14} />,
       onClick: () => onEdit(producto),
@@ -987,7 +1003,12 @@ function accionesProducto({ producto, onEdit, onDelete, onToggleDetalle, expandi
       icono: <Eye size={14} />,
       onClick: onToggleDetalle,
     },
-    {
+    onEtiquetas && {
+      label: "Imprimir etiquetas",
+      icono: <Printer size={14} />,
+      onClick: () => onEtiquetas(producto),
+    },
+    puedeEditar && {
       label: producto.activo ? "Desactivar" : "Activar",
       icono: producto.activo ? <Trash2 size={14} /> : <ToggleLeft size={14} />,
       onClick: () => onDelete(producto.id),
@@ -1034,7 +1055,7 @@ function MinimosSucursal({ item }) {
   );
 }
 
-function FilaProducto({ producto, categorias, onEdit, onDelete, puedeEditar, variantesResaltadas = [] }) {
+function FilaProducto({ producto, categorias, onEdit, onDelete, onEtiquetas, puedeEditar, variantesResaltadas = [] }) {
   // Si la búsqueda encontró una variante (por nombre o código), la fila se abre
   // sola; el usuario la puede cerrar igual
   const [abiertoManual, setAbiertoManual] = useState(null);
@@ -1124,17 +1145,17 @@ function FilaProducto({ producto, categorias, onEdit, onDelete, puedeEditar, var
             >
               {expandido ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
             </button>
-            {puedeEditar && (
-              <MenuAcciones
-                acciones={accionesProducto({
-                  producto,
-                  onEdit,
-                  onDelete,
-                  onToggleDetalle: toggle,
-                  expandido,
-                })}
-              />
-            )}
+            <MenuAcciones
+              acciones={accionesProducto({
+                producto,
+                onEdit,
+                onDelete,
+                onToggleDetalle: toggle,
+                expandido,
+                onEtiquetas,
+                puedeEditar,
+              })}
+            />
           </div>
         </td>
       </tr>
@@ -1596,6 +1617,7 @@ export default function Productos() {
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
   const [selectedProducto, setSelectedProducto] = useState(null);
+  const [etiquetasDe, setEtiquetasDe] = useState(null); // producto para imprimir etiquetas
   // Al volver a Productos, las categorías pudieron cambiar en la otra vista
   useEffect(() => {
     if (tab === "productos") categoriasService.getAll().then(setCategorias).catch(() => {});
@@ -1996,6 +2018,7 @@ export default function Productos() {
                           setShowModal(true);
                         }}
                         onDelete={handleDelete}
+                        onEtiquetas={setEtiquetasDe}
                         puedeEditar={puedeEditar}
                       />
                     ))}
@@ -2035,18 +2058,18 @@ export default function Productos() {
                           )}
                         </div>
                       </div>
-                      {puedeEditar && (
-                        <MenuAcciones
-                          acciones={accionesProducto({
-                            producto,
-                            onEdit: (p) => {
-                              setSelectedProducto(p);
-                              setShowModal(true);
-                            },
-                            onDelete: handleDelete,
-                          })}
-                        />
-                      )}
+                      <MenuAcciones
+                        acciones={accionesProducto({
+                          producto,
+                          onEdit: (p) => {
+                            setSelectedProducto(p);
+                            setShowModal(true);
+                          },
+                          onDelete: handleDelete,
+                          onEtiquetas: setEtiquetasDe,
+                          puedeEditar,
+                        })}
+                      />
                     </div>
                     {producto.tiene_variantes ? (
                       <div className="mt-2 space-y-1">
@@ -2090,12 +2113,18 @@ export default function Productos() {
             <ProductoModal
               producto={selectedProducto}
               categorias={categorias}
+              permitirImprimir
               onClose={() => setShowModal(false)}
-              onSave={() => {
+              onSave={(creado, imprimir) => {
                 setShowModal(false);
                 fetchData();
+                if (imprimir && creado) setEtiquetasDe(creado);
               }}
             />
+          )}
+
+          {etiquetasDe && (
+            <EtiquetasModal producto={etiquetasDe} onClose={() => setEtiquetasDe(null)} />
           )}
 
           {verRepetidos && !showModal && (

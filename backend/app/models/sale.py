@@ -9,6 +9,9 @@ class SaleItem(BaseModel):
     cantidad: int
     precio_unitario: float
     subtotal: float
+    # Precio cambiado a mano al vender (reemplaza al de lista de esa venta).
+    # Si no viene, se usa el precio del producto.
+    precio_editado: Optional[float] = Field(default=None, gt=0)
     # Celulares: un IMEI por unidad vendida (lo exige el producto con pide_imei)
     imeis: Optional[List[str]] = None
 

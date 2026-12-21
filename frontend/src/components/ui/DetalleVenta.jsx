@@ -104,6 +104,11 @@ export default function DetalleVenta({ venta, cliente }) {
                 <td className="col-num px-4 py-2 text-gray-600">{item.cantidad}</td>
                 <td className="col-num px-4 py-2 text-gray-600">
                   {formatCurrency(item.precio_unitario)}
+                  {item.precio_lista != null && (
+                    <span className="block text-xs text-gray-400" title="El precio se cambió al vender">
+                      Lista: <span className="line-through">{formatCurrency(item.precio_lista)}</span>
+                    </span>
+                  )}
                 </td>
                 <td className="col-num px-4 py-2 font-medium text-gray-700">
                   {formatCurrency(item.subtotal)}
