@@ -14,7 +14,7 @@ const DEMORA_CERRAR = 250;
 // Logo con el nombre del sistema; lleva al inicio
 function Logo({ chico, onClick }) {
   return (
-    <button
+    <button type="button"
       onClick={onClick}
       className="flex items-center gap-3 hover:opacity-80 transition min-w-0"
     >
@@ -126,7 +126,7 @@ export default function Sidebar() {
             const Icon = m.icon;
             const esActivo = activo?.id === m.id;
             return (
-              <button
+              <button type="button"
                 key={m.id}
                 onClick={() => irYCerrar(m.items[0].path)}
                 onMouseEnter={(e) => mostrarFlotante(m, e)}
@@ -179,7 +179,7 @@ export default function Sidebar() {
               {moduloFlotante.label}
             </p>
             {moduloFlotante.items.map((i) => (
-              <button
+              <button type="button"
                 key={i.path}
                 onClick={() => irYCerrar(i.path)}
                 className={`w-full text-left px-4 py-2 text-sm transition ${
@@ -207,7 +207,7 @@ export default function Sidebar() {
       >
         <div className="h-16 px-3 border-b border-gray-700 flex items-center justify-between shrink-0">
           <Logo onClick={() => ir("/dashboard")} />
-          <button
+          <button type="button"
             onClick={() => setMobileOpen(false)}
             aria-label="Cerrar el menú"
             className="p-1.5 text-gray-400 hover:text-white rounded-lg transition"
@@ -223,7 +223,7 @@ export default function Sidebar() {
             const abiertoAca = desplegado === m.id || (desplegado === null && esActivo);
             return (
               <div key={m.id}>
-                <button
+                <button type="button"
                   onClick={() => (varios ? setDesplegado(abiertoAca ? "" : m.id) : ir(m.items[0].path))}
                   aria-expanded={varios ? abiertoAca : undefined}
                   className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition ${
@@ -239,7 +239,7 @@ export default function Sidebar() {
                 {varios && abiertoAca && (
                   <div className="ml-9 mt-1 mb-2 space-y-0.5 border-l border-gray-700 pl-2">
                     {m.items.map((i) => (
-                      <button
+                      <button type="button"
                         key={i.path}
                         onClick={() => ir(i.path)}
                         className={`w-full text-left px-3 py-2 rounded-lg text-sm transition ${
@@ -263,7 +263,7 @@ export default function Sidebar() {
 
       {/* Barra superior del celular */}
       <div className="md:hidden fixed top-0 left-0 right-0 z-30 h-14 bg-gray-900 flex items-center gap-3 px-4">
-        <button
+        <button type="button"
           onClick={() => {
             setDesplegado(null);
             setMobileOpen(true);
@@ -273,7 +273,7 @@ export default function Sidebar() {
         >
           <Menu size={22} />
         </button>
-        <button onClick={() => ir("/dashboard")} className="flex items-center gap-2 hover:opacity-80 transition">
+        <button type="button" onClick={() => ir("/dashboard")} className="flex items-center gap-2 hover:opacity-80 transition">
           <div className="w-8 h-8 rounded-xl overflow-hidden shrink-0">
             <img src="/cellmin_logo.png" alt="Cellmin" className="w-full h-full object-contain" />
           </div>

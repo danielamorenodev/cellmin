@@ -63,7 +63,7 @@ export default function MenuAcciones({ acciones }) {
 
   return (
     <>
-      <button
+      <button type="button"
         ref={botonRef}
         onClick={toggle}
         title="Acciones"
@@ -84,7 +84,7 @@ export default function MenuAcciones({ acciones }) {
           className="z-50 overflow-hidden min-w-[210px] bg-white border border-gray-200 rounded-xl shadow-lg py-1"
         >
           {visibles.map((a, i) => (
-            <button
+            <button type="button"
               key={i}
               onClick={() => {
                 setAbierto(false);

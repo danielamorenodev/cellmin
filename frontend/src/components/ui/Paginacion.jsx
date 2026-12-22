@@ -50,6 +50,7 @@ export default function Paginacion({
       {totalPaginas > 1 && (
       <div className="flex items-center gap-1">
         <button
+          type="button"
           onClick={() => onChange(paginaActual - 1)}
           disabled={paginaActual === 1}
           className="px-3 py-1.5 text-sm rounded-lg border border-gray-300 text-gray-600 hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed transition"
@@ -63,6 +64,7 @@ export default function Paginacion({
             </span>
           ) : (
             <button
+              type="button"
               key={i}
               onClick={() => onChange(p)}
               className={`px-3 py-1.5 text-sm rounded-lg transition ${
@@ -76,6 +78,7 @@ export default function Paginacion({
           ),
         )}
         <button
+          type="button"
           onClick={() => onChange(paginaActual + 1)}
           disabled={paginaActual === totalPaginas}
           className="px-3 py-1.5 text-sm rounded-lg border border-gray-300 text-gray-600 hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed transition"

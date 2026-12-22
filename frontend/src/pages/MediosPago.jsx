@@ -597,7 +597,7 @@ export default function MediosPago() {
         titulo="Medios de pago"
         subtitulo={`${tarjetas.length} ${tarjetas.length === 1 ? "tarjeta registrada" : "tarjetas registradas"}`}
       >
-        <button
+        <button type="button"
           onClick={() => setModal({})}
           className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-xl hover:bg-blue-700 transition text-sm font-medium"
         >

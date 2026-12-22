@@ -362,7 +362,7 @@ export default function Remitos() {
             Cada remito descuenta la mercadería de una sucursal y la suma en la otra.
           </p>
         </div>
-        <button
+        <button type="button"
           onClick={() => setModal(true)}
           className="flex items-center justify-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-xl hover:bg-blue-700 transition text-sm font-medium"
         >
@@ -438,7 +438,7 @@ export default function Remitos() {
           <div className="bg-white rounded-2xl w-full max-w-lg shadow-xl" onClick={(e) => e.stopPropagation()}>
             <div className="px-6 py-4 border-b border-gray-100 flex items-center justify-between">
               <h2 className="text-lg font-semibold text-gray-800">Remito {detalle.numero}</h2>
-              <button onClick={() => setDetalle(null)} aria-label="Cerrar" className="p-1 text-gray-400 hover:text-gray-700">
+              <button type="button" onClick={() => setDetalle(null)} aria-label="Cerrar" className="p-1 text-gray-400 hover:text-gray-700">
                 <X size={18} />
               </button>
             </div>
@@ -459,7 +459,7 @@ export default function Remitos() {
               </table>
               {detalle.notas && <p className="text-gray-600">Notas: {detalle.notas}</p>}
               <div className="flex justify-end pt-2">
-                <button
+                <button type="button"
                   onClick={() => imprimirRemito(detalle, nombreUsuario(detalle))}
                   className="inline-flex items-center gap-2 px-4 py-2 border border-gray-300 rounded-lg text-sm hover:bg-gray-50"
                 >

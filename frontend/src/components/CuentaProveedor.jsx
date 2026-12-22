@@ -106,7 +106,7 @@ export default function CuentaProveedor({ proveedor, esAdmin, onClose, onCambio 
             <h2 className="text-lg font-semibold text-gray-800">Cuenta de {proveedor.nombre}</h2>
             <p className={`text-sm font-semibold mt-0.5 ${estado.color}`}>{estado.texto}</p>
           </div>
-          <button data-cerrar onClick={onClose} className="p-2 hover:bg-gray-100 rounded-lg" aria-label="Cerrar">
+          <button type="button" data-cerrar onClick={onClose} className="p-2 hover:bg-gray-100 rounded-lg" aria-label="Cerrar">
             <X size={18} />
           </button>
         </div>
@@ -214,7 +214,7 @@ export default function CuentaProveedor({ proveedor, esAdmin, onClose, onCambio 
                       {m.tipo === "deuda" ? "+" : "−"} {formatCurrency(m.monto)}
                     </span>
                     {esAdmin && !m.anulado && !m.compra_id && (
-                      <button
+                      <button type="button"
                         onClick={() => anular(m)}
                         title="Anular (cargado por error)"
                         aria-label="Anular movimiento"

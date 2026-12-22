@@ -62,7 +62,7 @@ export default function ReparacionDetalle() {
             Orden {reparacion.numero_orden}
           </h1>
         </div>
-        <button
+        <button type="button"
           onClick={() => setShowOrden(true)}
           className="flex items-center gap-2 px-4 py-2 bg-gray-800 text-white rounded-xl hover:bg-gray-900 transition text-sm font-medium"
         >
@@ -82,7 +82,7 @@ export default function ReparacionDetalle() {
               <h2 className="text-lg font-semibold text-gray-800">
                 Orden de Reparación
               </h2>
-              <button
+              <button type="button"
                 onClick={() => setShowOrden(false)}
                 className="p-2 hover:bg-gray-100 rounded-lg"
               >

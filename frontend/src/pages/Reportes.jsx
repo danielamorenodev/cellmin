@@ -222,7 +222,7 @@ export default function Reportes() {
           ) : (
             <div className="flex gap-2 bg-gray-100 p-1 rounded-xl w-fit">
               {PERIODOS.map((p) => (
-                <button
+                <button type="button"
                   key={p.value}
                   onClick={() => setPeriodo(p.value)}
                   className={`px-3 py-1.5 rounded-lg text-xs font-medium transition ${
@@ -251,7 +251,7 @@ export default function Reportes() {
         ].map((t) => {
           const Icon = t.icon;
           return (
-            <button
+            <button type="button"
               key={t.value}
               onClick={() => setTab(t.value)}
               className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium transition whitespace-nowrap ${

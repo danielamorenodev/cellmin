@@ -708,7 +708,7 @@ function NuevaVentaModal({ onClose, onSave, sucursal }) {
               {nombreSucursal(sucursal)}
             </span>
           </h2>
-          <button data-cerrar
+          <button type="button" data-cerrar
             onClick={onClose}
             className="p-2 hover:bg-gray-100 rounded-lg transition"
           >
@@ -1271,7 +1271,7 @@ function NuevaVentaModal({ onClose, onSave, sucursal }) {
               )}
             </div>
           </div>
-          <button
+          <button type="button"
             onClick={handleSubmit}
             disabled={!puedeConfirmar || loading}
             className="md:w-72 py-3 bg-blue-600 text-white rounded-xl font-semibold hover:bg-blue-700 disabled:bg-gray-300 disabled:text-gray-500 disabled:cursor-not-allowed transition"
@@ -1384,7 +1384,7 @@ function FilaVenta({
       {/* Desktop */}
       <tr className="hidden md:table-row hover:bg-gray-50 transition-[background-color]">
         <td className="col-centro px-6 py-4 ">
-          <button
+          <button type="button"
             onClick={() => onVerDetalle(venta)}
             className="font-medium text-blue-600 hover:text-blue-800 hover:underline whitespace-nowrap"
           >
@@ -1421,7 +1421,7 @@ function FilaVenta({
         </td>
         <td className="col-acc px-6 py-4 ">
           <div className="flex items-center justify-center gap-2">
-            <button
+            <button type="button"
               onClick={() => setExpandido(!expandido)}
               className="p-1 text-gray-500 hover:text-gray-600"
             >
@@ -1542,7 +1542,7 @@ function CardVentaMobile({
     <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
       <div className="p-4">
         <div className="flex items-center justify-between mb-2">
-          <button
+          <button type="button"
             onClick={() => onVerDetalle(venta)}
             className="font-medium text-blue-600 hover:text-blue-800 hover:underline"
           >
@@ -1572,7 +1572,7 @@ function CardVentaMobile({
             {formatCurrency(venta.total)}
           </span>
           <div className="flex items-center gap-2">
-            <button
+            <button type="button"
               onClick={() => setExpandido(!expandido)}
               className="p-1 text-gray-500 hover:text-gray-600"
             >
@@ -1650,7 +1650,7 @@ function ModalDetalleVenta({ venta, cliente, onClose, onImprimir }) {
             Venta {venta.numero_venta}
           </h2>
           <div className="flex items-center gap-2">
-            <button data-cerrar
+            <button type="button" data-cerrar
               onClick={onClose}
               className="p-2 hover:bg-gray-100 rounded-lg transition"
             >
@@ -1665,13 +1665,13 @@ function ModalDetalleVenta({ venta, cliente, onClose, onImprimir }) {
           </div>
         </div>
         <div className="p-6 border-t border-gray-100 flex justify-end gap-3">
-          <button data-cerrar
+          <button type="button" data-cerrar
             onClick={onClose}
             className="px-4 py-2 border border-gray-300 text-gray-700 rounded-xl text-sm hover:bg-gray-50 transition"
           >
             Cerrar
           </button>
-          <button
+          <button type="button"
             onClick={() => onImprimir(venta)}
             className="flex items-center gap-2 px-4 py-2 bg-gray-800 text-white rounded-xl text-sm hover:bg-gray-900 transition"
           >
@@ -2040,7 +2040,7 @@ export default function Ventas() {
             ))}
           </select>
         )}
-        <button
+        <button type="button"
           disabled={cajaAbierta === null}
           onClick={() => {
             if (!cajaAbierta) {
@@ -2108,7 +2108,7 @@ export default function Ventas() {
               className="w-full pl-10 pr-4 py-2.5 border border-gray-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
             />
           </div>
-          <button
+          <button type="button"
             onClick={() => setShowFiltros(!showFiltros)}
             className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium border transition ${
               filtrosActivos
@@ -2122,7 +2122,7 @@ export default function Ventas() {
               `(${Object.values(filtros).filter((v) => v !== "").length})`}
           </button>
           {filtrosActivos && (
-            <button
+            <button type="button"
               onClick={limpiarFiltros}
               className="px-4 py-2 rounded-xl text-sm text-red-600 border border-red-200 hover:bg-red-50 transition"
             >
@@ -2521,7 +2521,7 @@ export default function Ventas() {
               <h2 className="text-lg font-semibold text-gray-800">
                 Ticket de Venta
               </h2>
-              <button
+              <button type="button"
                 onClick={() => {
                   setShowTicket(false);
                   setVentaImprimir(null);
@@ -2535,7 +2535,7 @@ export default function Ventas() {
               venta={ventaImprimir}
               cliente={ventaImprimir._cliente || clientes.find((c) => c.id === ventaImprimir.cliente_id)}
             />
-            <button
+            <button type="button"
               onClick={() => {
                 setShowTicket(false);
                 setVentaImprimir(null);

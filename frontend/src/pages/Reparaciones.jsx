@@ -690,7 +690,7 @@ function NuevaReparacionModal({ onClose, onSave, cajaAbierta, userRol, orden = n
             <h2 className="text-lg font-semibold text-gray-800">
               {edicion ? `Editar orden ${orden.numero_orden}` : "Nueva Orden de Reparación"}
             </h2>
-            <button data-cerrar
+            <button type="button" data-cerrar
               onClick={onClose}
               className="p-2 hover:bg-gray-100 rounded-lg"
             >
@@ -1332,13 +1332,13 @@ function EditarTiposModal({ reparacion, tiposDisponibles, onClose, onSave }) {
           />
 
           <div className="flex gap-3">
-            <button data-cerrar
+            <button type="button" data-cerrar
               onClick={onClose}
               className="flex-1 py-2 border border-gray-300 text-gray-700 rounded-xl text-sm hover:bg-gray-50 transition"
             >
               Cancelar
             </button>
-            <button
+            <button type="button"
               onClick={handleSubmit}
               disabled={loading}
               className="flex-1 py-2 bg-blue-600 text-white rounded-xl text-sm hover:bg-blue-700 disabled:bg-blue-400 transition"
@@ -1850,7 +1850,7 @@ function ModalDetalleReparacion({ reparacion, cliente, onClose, onImprimir, onEn
             Orden {reparacion.numero_orden}
           </h2>
           <div className="flex items-center gap-3">
-            <button data-cerrar
+            <button type="button" data-cerrar
               onClick={onClose}
               className="p-2 hover:bg-gray-100 rounded-lg transition"
             >
@@ -1862,14 +1862,14 @@ function ModalDetalleReparacion({ reparacion, cliente, onClose, onImprimir, onEn
           <DetalleReparacion reparacion={reparacion} cliente={cliente} />
         </div>
         <div className="flex justify-end gap-3 p-6 border-t border-gray-100">
-          <button data-cerrar
+          <button type="button" data-cerrar
             onClick={onClose}
             className="px-4 py-2 border border-gray-300 text-gray-700 rounded-xl text-sm hover:bg-gray-50 transition"
           >
             Cerrar
           </button>
           {onWhatsApp && reparacion.estado === "lista" && (
-            <button
+            <button type="button"
               onClick={() => onWhatsApp(reparacion, "listo")}
               className="flex items-center gap-2 px-4 py-2 border border-green-300 text-green-700 bg-green-50 rounded-xl text-sm hover:bg-green-100 transition"
             >
@@ -1878,7 +1878,7 @@ function ModalDetalleReparacion({ reparacion, cliente, onClose, onImprimir, onEn
             </button>
           )}
           {onWhatsApp && (
-            <button
+            <button type="button"
               onClick={() => onWhatsApp(reparacion)}
               className="flex items-center gap-2 px-4 py-2 border border-gray-300 text-gray-700 rounded-xl text-sm hover:bg-gray-50 transition"
             >
@@ -1887,7 +1887,7 @@ function ModalDetalleReparacion({ reparacion, cliente, onClose, onImprimir, onEn
             </button>
           )}
           {onEnviarEmail && (
-            <button
+            <button type="button"
               onClick={() => onEnviarEmail(reparacion)}
               className="flex items-center gap-2 px-4 py-2 border border-gray-300 text-gray-700 rounded-xl text-sm hover:bg-gray-50 transition"
             >
@@ -1895,7 +1895,7 @@ function ModalDetalleReparacion({ reparacion, cliente, onClose, onImprimir, onEn
               Enviar por email
             </button>
           )}
-          <button
+          <button type="button"
             onClick={() => onImprimir(reparacion)}
             className="flex items-center gap-2 px-4 py-2 bg-gray-800 text-white rounded-xl text-sm hover:bg-gray-900 transition"
           >
@@ -2045,7 +2045,7 @@ function FilaReparacion({
     <>
       <tr className="hover:bg-gray-50 transition-[background-color]">
         <td className="col-centro px-6 py-4">
-          <button
+          <button type="button"
             onClick={() => onVerDetalle(reparacion)}
             className="font-medium text-blue-600 hover:text-blue-800 hover:underline whitespace-nowrap"
           >
@@ -2103,7 +2103,7 @@ function FilaReparacion({
         </td>
         <td className="col-acc px-6 py-4 ">
           <div className="flex items-center gap-1">
-            <button
+            <button type="button"
               onClick={() => setExpandido(!expandido)}
               className="p-1 text-gray-500 hover:text-gray-600"
             >
@@ -2302,7 +2302,7 @@ function CardReparacionMobile({
     <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
       <div className="p-4">
         <div className="flex items-center justify-between mb-2">
-          <button
+          <button type="button"
             onClick={() => onVerDetalle(reparacion)}
             className="font-medium text-blue-600 hover:underline"
           >
@@ -2360,7 +2360,7 @@ function CardReparacionMobile({
         )}
 
         <div className="flex items-center justify-end gap-1">
-          <button
+          <button type="button"
             onClick={() => setExpandido(!expandido)}
             className="p-1 text-gray-500 hover:text-gray-600"
           >
@@ -2623,7 +2623,7 @@ function GestionTiposReparacion() {
   return (
     <div className="space-y-6">
       <EncabezadoPagina titulo="Tipos de reparación" subtitulo={`${tipos.length} tipos registrados`}>
-        <button
+        <button type="button"
           onClick={() => {
             setSelected(null);
             setShowModal(true);
@@ -3011,7 +3011,7 @@ export default function Reparaciones() {
       ) : (
         <div className="space-y-6">
           <EncabezadoPagina titulo="Reparaciones" subtitulo={`${reparaciones.length} órdenes registradas`}>
-            <button
+            <button type="button"
               onClick={() => setShowModal(true)}
               className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-xl hover:bg-blue-700 transition text-sm font-medium"
             >
@@ -3037,7 +3037,7 @@ export default function Reparaciones() {
                   className="w-full pl-10 pr-4 py-2.5 border border-gray-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                 />
               </div>
-              <button
+              <button type="button"
                 onClick={() => setShowFiltros(!showFiltros)}
                 className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium border transition ${
                   filtrosActivos
@@ -3049,7 +3049,7 @@ export default function Reparaciones() {
                 Filtros
               </button>
               {filtrosActivos && (
-                <button
+                <button type="button"
                   onClick={limpiarFiltros}
                   className="px-4 py-2 rounded-xl text-sm text-red-600 border border-red-200 hover:bg-red-50 transition"
                 >
@@ -3348,7 +3348,7 @@ export default function Reparaciones() {
               <h2 className="text-lg font-semibold text-gray-800">
                 Orden de Reparación
               </h2>
-              <button
+              <button type="button"
                 onClick={() => setShowOrden(null)}
                 className="p-2 hover:bg-gray-100 rounded-lg"
               >

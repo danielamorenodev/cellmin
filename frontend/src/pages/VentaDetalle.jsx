@@ -64,7 +64,7 @@ export default function VentaDetalle() {
             Venta {venta.numero_venta}
           </h1>
         </div>
-        <button
+        <button type="button"
           onClick={() => setShowTicket(true)}
           className="flex items-center gap-2 px-4 py-2 bg-gray-800 text-white rounded-xl hover:bg-gray-900 transition text-sm font-medium"
         >
@@ -85,7 +85,7 @@ export default function VentaDetalle() {
               <h2 className="text-lg font-semibold text-gray-800">
                 Ticket de Venta
               </h2>
-              <button
+              <button type="button"
                 onClick={() => setShowTicket(false)}
                 className="p-2 hover:bg-gray-100 rounded-lg transition"
               >
@@ -93,7 +93,7 @@ export default function VentaDetalle() {
               </button>
             </div>
             <TicketVenta venta={venta} cliente={cliente} />
-            <button
+            <button type="button"
               onClick={() => setShowTicket(false)}
               className="mt-3 w-full py-2 border border-gray-300 text-gray-700 rounded-xl text-sm hover:bg-gray-50 transition"
             >

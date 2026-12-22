@@ -34,7 +34,7 @@ export default function EnviarWhatsApp({ titulo, telefono, mensaje, copiaTecnico
           <h2 className="text-base font-semibold text-gray-800 flex items-center gap-2">
             <MessageCircle size={18} className="text-green-600" /> {titulo}
           </h2>
-          <button data-cerrar onClick={onClose} className="p-1.5 hover:bg-gray-100 rounded-lg" aria-label="Cerrar">
+          <button type="button" data-cerrar onClick={onClose} className="p-1.5 hover:bg-gray-100 rounded-lg" aria-label="Cerrar">
             <X size={16} />
           </button>
         </div>

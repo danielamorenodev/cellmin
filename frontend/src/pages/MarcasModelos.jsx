@@ -138,7 +138,7 @@ function ModelosModal({ marca, esAdmin, onClose, onCambio }) {
               {marca.modelos.length} {marca.modelos.length === 1 ? "modelo" : "modelos"}
             </p>
           </div>
-          <button data-cerrar onClick={onClose} aria-label="Cerrar" className="p-1.5 text-gray-400 hover:text-gray-700 rounded-lg">
+          <button type="button" data-cerrar onClick={onClose} aria-label="Cerrar" className="p-1.5 text-gray-400 hover:text-gray-700 rounded-lg">
             <X size={18} />
           </button>
         </div>
@@ -185,7 +185,7 @@ function ModelosModal({ marca, esAdmin, onClose, onCambio }) {
                 <li key={m} className="flex items-center justify-between gap-2 px-4 py-2.5 text-sm text-gray-700">
                   {m}
                   {esAdmin && (
-                    <button
+                    <button type="button"
                       onClick={() => quitar(m)}
                       title="Quitar modelo"
                       aria-label={`Quitar ${m}`}
@@ -306,7 +306,7 @@ export default function MarcasModelos() {
         titulo="Marcas y modelos"
         subtitulo={`${marcas.length} marcas registradas · se usan para buscar el equipo al cargar una orden`}
       >
-        <button
+        <button type="button"
           onClick={() => setEditando(null)}
           className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-xl hover:bg-blue-700 transition text-sm font-medium"
         >
@@ -363,7 +363,7 @@ export default function MarcasModelos() {
                   <tr key={m.id} className={`hover:bg-gray-50 transition-[background-color] ${m.activo ? "" : "opacity-60"}`}>
                     <td className="px-6 py-4">
                       <div className="flex items-center gap-2">
-                        <button
+                        <button type="button"
                           onClick={() => setModelosDe(m)}
                           className="font-medium text-gray-800 hover:text-blue-700 hover:underline"
                         >
@@ -395,7 +395,7 @@ export default function MarcasModelos() {
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
                     <Smartphone size={16} className="text-blue-600 shrink-0" />
-                    <button onClick={() => setModelosDe(m)} className="font-medium text-gray-800 truncate">
+                    <button type="button" onClick={() => setModelosDe(m)} className="font-medium text-gray-800 truncate">
                       {m.nombre}
                     </button>
                     {!m.activo && <Inactiva />}

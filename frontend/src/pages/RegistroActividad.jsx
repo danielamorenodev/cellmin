@@ -79,7 +79,7 @@ export default function RegistroActividad() {
 
       {resumen && (
         <div className="grid gap-3 sm:grid-cols-2">
-          <button
+          <button type="button"
             onClick={() => verTipo("ingreso_fallido")}
             className="text-left bg-white rounded-2xl border border-gray-100 shadow-sm p-4 flex items-center gap-3 hover:border-amber-300"
           >
@@ -89,7 +89,7 @@ export default function RegistroActividad() {
               últimos 7 días
             </span>
           </button>
-          <button
+          <button type="button"
             onClick={() => verTipo("error")}
             className="text-left bg-white rounded-2xl border border-gray-100 shadow-sm p-4 flex items-center gap-3 hover:border-red-300"
           >

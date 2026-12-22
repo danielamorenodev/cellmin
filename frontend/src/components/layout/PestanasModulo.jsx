@@ -19,7 +19,7 @@ export default function PestanasModulo() {
       {modulo.items.map((i) => {
         const activo = itemActivo(i, location);
         return (
-          <button
+          <button type="button"
             key={i.path}
             onClick={() => navigate(i.path)}
             aria-current={activo ? "page" : undefined}

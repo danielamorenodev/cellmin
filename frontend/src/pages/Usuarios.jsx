@@ -337,7 +337,7 @@ export default function Usuarios() {
             {usuarios.length} usuarios registrados
           </p>
         </div>
-        <button
+        <button type="button"
           onClick={() => {
             setSelected(null);
             setShowModal(true);

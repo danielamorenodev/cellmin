@@ -45,13 +45,13 @@ export default function DetalleInicio({ tipo, filtro, filas: todas, onClose }) {
           {TITULOS[filtro || tipo]} <span className="text-gray-400 font-normal">({todas.length})</span>
         </h2>
         <div className="flex items-center gap-2">
-          <button
+          <button type="button"
             onClick={() => navigate(DESTINO[tipo])}
             className="inline-flex items-center gap-1 text-sm text-blue-600 hover:text-blue-700"
           >
             Ir a la sección <ArrowRight size={14} />
           </button>
-          <button data-cerrar onClick={onClose} aria-label="Cerrar detalle" className="p-1 text-gray-400 hover:text-gray-700">
+          <button type="button" data-cerrar onClick={onClose} aria-label="Cerrar detalle" className="p-1 text-gray-400 hover:text-gray-700">
             <X size={18} />
           </button>
         </div>

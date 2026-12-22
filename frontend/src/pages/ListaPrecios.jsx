@@ -147,7 +147,7 @@ export default function ListaPrecios() {
         titulo="Lista de precios"
         subtitulo="Precio de cada producto según cómo paga el cliente, calculado sobre el precio de lista"
       >
-        <button
+        <button type="button"
           onClick={exportar}
           className="flex items-center gap-2 px-4 py-2 bg-green-600 text-white rounded-xl hover:bg-green-700 transition text-sm font-medium"
         >

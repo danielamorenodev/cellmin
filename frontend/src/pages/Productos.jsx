@@ -1138,7 +1138,7 @@ function FilaProducto({ producto, categorias, onEdit, onDelete, onEtiquetas, pue
         </td>
         <td className="col-acc px-6 py-4 ">
           <div className="flex items-center justify-center gap-1">
-            <button
+            <button type="button"
               onClick={toggle}
               className="p-1 text-gray-500 hover:text-blue-600 transition"
               title={expandido ? "Contraer" : "Expandir"}
@@ -1404,7 +1404,7 @@ function GestionCategorias({ onCambio }) {
   return (
     <div className="space-y-6">
       <EncabezadoPagina titulo="Categorías" subtitulo={`${categorias.length} categorías registradas`}>
-        <button
+        <button type="button"
           onClick={() => {
             setSelectedCategoria(null);
             setShowModal(true);
@@ -1783,7 +1783,7 @@ export default function Productos() {
             titulo="Productos y stock"
             subtitulo={`${productos.length} productos · stock total de las dos sucursales (tocá el número para ver cada sucursal)`}
           >
-              <button
+              <button type="button"
                 onClick={handleExportar}
                 className="flex items-center gap-2 px-4 py-2 bg-green-600 text-white rounded-xl hover:bg-green-700 transition text-sm font-medium"
               >
@@ -1792,14 +1792,14 @@ export default function Productos() {
               </button>
               {puedeEditar && (
                 <>
-                  <button
+                  <button type="button"
                     onClick={() => navigate("/compras?nuevo=1")}
                     className="flex items-center gap-2 px-4 py-2 border border-blue-600 text-blue-700 bg-white rounded-xl hover:bg-blue-50 transition text-sm font-medium"
                   >
                     <PackagePlus size={18} />
                     Ingreso de mercadería
                   </button>
-                  <button
+                  <button type="button"
                     onClick={() => {
                       setSelectedProducto(null);
                       setShowModal(true);
@@ -1871,7 +1871,7 @@ export default function Productos() {
                   className="w-full pl-10 pr-4 py-2.5 border border-gray-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                 />
               </div>
-              <button
+              <button type="button"
                 onClick={() => setShowFiltros(!showFiltros)}
                 className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium border transition ${
                   filtrosActivos
@@ -1885,7 +1885,7 @@ export default function Productos() {
                   `(${Object.values(filtros).filter((v) => v !== "").length})`}
               </button>
               {filtrosActivos && (
-                <button
+                <button type="button"
                   onClick={limpiarFiltros}
                   className="px-4 py-2 rounded-xl text-sm text-red-600 border border-red-200 hover:bg-red-50 transition"
                 >
@@ -1971,7 +1971,7 @@ export default function Productos() {
                 <span className="text-sm text-blue-700">
                   {filtered.length === 1 ? "1 producto encontrado" : `${filtered.length} productos encontrados`}
                 </span>
-                <button
+                <button type="button"
                   onClick={handleExportar}
                   className="flex items-center gap-1 text-sm text-blue-700 font-medium hover:text-blue-900"
                 >

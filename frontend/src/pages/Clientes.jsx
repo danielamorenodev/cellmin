@@ -337,7 +337,7 @@ export default function Clientes() {
             {clientes.length} clientes registrados
           </p>
         </div>
-        <button
+        <button type="button"
           onClick={handleNew}
           className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-xl hover:bg-blue-700 transition text-sm font-medium"
         >

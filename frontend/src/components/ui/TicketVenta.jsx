@@ -171,7 +171,7 @@ export default function TicketVenta({ venta, cliente }) {
         Comprobante no válido como factura
       </p>
 
-      <button
+      <button type="button"
         onClick={handlePrint}
         className="w-full py-2 bg-gray-800 text-white rounded-xl text-sm hover:bg-gray-900 transition flex items-center justify-center gap-2"
       >

@@ -968,7 +968,7 @@ function ResumenCierre({ resultado, onClose }) {
             </div>
           )}
 
-          <button data-cerrar
+          <button type="button" data-cerrar
             onClick={onClose}
             className="w-full py-2 bg-gray-800 text-white rounded-xl text-sm hover:bg-gray-900 transition"
           >
@@ -999,7 +999,7 @@ function ListadoCajas({ abiertas, esAdmin, miCajaAbierta, onAbrir, onVer }) {
           Abrí la caja para comenzar a registrar ventas
         </p>
         {!miCajaAbierta && (
-          <button
+          <button type="button"
             onClick={onAbrir}
             className="mt-4 px-6 py-2 bg-green-600 text-white rounded-xl text-sm hover:bg-green-700 transition"
           >
@@ -1051,7 +1051,7 @@ function ListadoCajas({ abiertas, esAdmin, miCajaAbierta, onAbrir, onVer }) {
             {tabla.filas.map((c) => (
               <tr key={c.id} className="hover:bg-gray-50 transition-[background-color]">
                 <td className="px-6 py-4">
-                  <button
+                  <button type="button"
                     onClick={() => onVer(c)}
                     className="font-medium text-blue-600 hover:text-blue-800 hover:underline whitespace-nowrap"
                   >
@@ -1080,7 +1080,7 @@ function ListadoCajas({ abiertas, esAdmin, miCajaAbierta, onAbrir, onVer }) {
                 </td>
                 <td className="col-acc px-6 py-4 ">
                   <div className="flex items-center gap-2">
-                    <button
+                    <button type="button"
                       onClick={() => onVer(c)}
                       title="Ver detalle"
                       className="p-1 text-gray-500 hover:text-gray-600"
@@ -1102,7 +1102,7 @@ function ListadoCajas({ abiertas, esAdmin, miCajaAbierta, onAbrir, onVer }) {
           <div key={c.id} className="p-4 space-y-2">
             <div className="flex items-start justify-between gap-2">
               <div>
-                <button
+                <button type="button"
                   onClick={() => onVer(c)}
                   className="font-medium text-blue-600"
                 >
@@ -1266,7 +1266,7 @@ export default function Caja() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center gap-3">
           {cajaAbierta && tab === "actual" && (
-            <button
+            <button type="button"
               onClick={volverAlListado}
               title="Volver al listado de cajas"
               className="p-2 text-gray-500 hover:text-gray-800 hover:bg-gray-100 rounded-lg transition"
@@ -1291,7 +1291,7 @@ export default function Caja() {
           {cajaAbierta && tab === "actual" ? (
             <>
               {caja.es_mia && (
-                <button
+                <button type="button"
                   onClick={() => setShowMovimientoModal(true)}
                   className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-xl hover:bg-blue-700 transition text-sm font-medium"
                 >
@@ -1300,7 +1300,7 @@ export default function Caja() {
                 </button>
               )}
               {(caja.es_mia || esAdmin) && (
-                <button
+                <button type="button"
                   onClick={() => setShowCerrarModal(true)}
                   className="flex items-center gap-2 px-4 py-2 bg-red-600 text-white rounded-xl hover:bg-red-700 transition text-sm font-medium"
                 >
@@ -1311,7 +1311,7 @@ export default function Caja() {
             </>
           ) : (
             !miCajaAbierta && (
-              <button
+              <button type="button"
                 onClick={() => setShowAbrirModal(true)}
                 className="flex items-center gap-2 px-4 py-2 bg-green-600 text-white rounded-xl hover:bg-green-700 transition text-sm font-medium"
               >
@@ -1325,7 +1325,7 @@ export default function Caja() {
 
       {/* Tabs */}
       <div className="flex gap-2 bg-gray-100 p-1 rounded-xl w-fit">
-        <button
+        <button type="button"
           onClick={() => setTab("actual")}
           className={`px-4 py-2 rounded-lg text-sm font-medium transition ${
             tab === "actual"
@@ -1335,7 +1335,7 @@ export default function Caja() {
         >
           Cajas abiertas
         </button>
-        <button
+        <button type="button"
           onClick={() => setTab("historial")}
           className={`px-4 py-2 rounded-lg text-sm font-medium transition ${
             tab === "historial"

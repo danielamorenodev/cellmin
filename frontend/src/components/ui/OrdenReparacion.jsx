@@ -269,7 +269,7 @@ export default function OrdenReparacion({ reparacion, cliente }) {
         Se imprimirán 2 copias: cliente y técnico
       </p>
 
-      <button
+      <button type="button"
         onClick={handlePrint}
         className="w-full py-2 bg-gray-800 text-white rounded-xl text-sm hover:bg-gray-900 transition inline-flex items-center justify-center gap-2"
       >

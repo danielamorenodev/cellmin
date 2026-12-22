@@ -248,7 +248,7 @@ export default function Dashboard() {
           {accesos.map((item) => {
             const Icon = item.icon;
             return (
-              <button
+              <button type="button"
                 key={item.label}
                 onClick={() => navigate(item.path)}
                 className={`${item.color} rounded-xl p-4 flex flex-col items-center gap-2 transition`}

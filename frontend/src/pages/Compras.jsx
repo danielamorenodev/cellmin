@@ -641,7 +641,7 @@ function ModalDetalleCompra({ compra, proveedor, onClose }) {
           <h2 className="text-lg font-semibold text-gray-800">
             Compra {compra.numero_compra}
           </h2>
-          <button data-cerrar
+          <button type="button" data-cerrar
             onClick={onClose}
             className="p-2 hover:bg-gray-100 rounded-lg transition"
           >
@@ -652,7 +652,7 @@ function ModalDetalleCompra({ compra, proveedor, onClose }) {
           <DetalleCompra compra={compra} proveedor={proveedor} />
         </div>
         <div className="flex justify-end p-6 border-t border-gray-100">
-          <button data-cerrar
+          <button type="button" data-cerrar
             onClick={onClose}
             className="px-4 py-2 border border-gray-300 text-gray-700 rounded-xl text-sm hover:bg-gray-50 transition"
           >
@@ -696,7 +696,7 @@ function FilaCompra({ compra, proveedores, onCancel, onVerDetalle }) {
     <>
       <tr className="hover:bg-gray-50 transition-[background-color]">
         <td className="col-centro px-6 py-4">
-          <button
+          <button type="button"
             onClick={() => onVerDetalle(compra)}
             className="font-medium text-blue-600 hover:text-blue-800 hover:underline whitespace-nowrap"
           >
@@ -733,7 +733,7 @@ function FilaCompra({ compra, proveedores, onCancel, onVerDetalle }) {
         </td>
         <td className="col-acc px-6 py-4 ">
           <div className="flex items-center justify-center gap-2">
-            <button
+            <button type="button"
               onClick={() => setExpandido(!expandido)}
               className="p-1 text-gray-500 hover:text-gray-600"
             >
@@ -810,7 +810,7 @@ function CardCompraMobile({ compra, proveedor, onCancel, onVerDetalle }) {
     <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
       <div className="p-4">
         <div className="flex items-center justify-between mb-2">
-          <button
+          <button type="button"
             onClick={() => onVerDetalle(compra)}
             className="font-medium text-blue-600 hover:underline"
           >
@@ -847,7 +847,7 @@ function CardCompraMobile({ compra, proveedor, onCancel, onVerDetalle }) {
           )}
         </div>
         <div className="mt-3 flex items-center justify-between">
-          <button
+          <button type="button"
             onClick={() => setExpandido(!expandido)}
             className="flex items-center gap-1 text-xs text-blue-600 hover:text-blue-700"
           >
@@ -986,7 +986,7 @@ function GestionProveedores() {
   return (
     <div className="space-y-4">
       <EncabezadoPagina titulo="Proveedores" subtitulo={`${proveedores.length} proveedores registrados`}>
-        <button
+        <button type="button"
           onClick={() => {
             setSelected(null);
             setShowModal(true);
@@ -1304,7 +1304,7 @@ export default function Compras() {
             titulo="Ingresos de mercadería"
             subtitulo={`${compras.length} ingresos registrados · lo que llega de los proveedores`}
           >
-            <button
+            <button type="button"
               onClick={() => setShowModal(true)}
               className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-xl hover:bg-blue-700 transition text-sm font-medium"
             >

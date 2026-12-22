@@ -451,7 +451,7 @@ export default function Stock() {
           </p>
         </div>
         {user?.rol !== "cajero" && user?.rol !== "vendedor" && (
-          <button
+          <button type="button"
             onClick={() => {
               setProductoMovimiento(null);
               setShowModal(true);
